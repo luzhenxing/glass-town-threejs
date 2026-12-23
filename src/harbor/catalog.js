@@ -2,7 +2,7 @@
 // IDs are shared by the scene builders, the merged geometry scopes and the
 // atelier UI. Order here is the order shown in the manager.
 export const INSPECT_CATEGORIES = [
-  { id: 'houses', label: '屋舍', caption: '九栋木屋与仓库', mark: '01' },
+  { id: 'houses', label: '屋舍', caption: '七栋木屋与仓库', mark: '01' },
   { id: 'landmark', label: '地标', caption: '灯塔与灯室', mark: '02' },
   { id: 'harbor', label: '码头', caption: '栈桥、平台与日常陈设', mark: '03' },
   { id: 'boats', label: '渔船', caption: '两艘红白小渔船', mark: '04' },
@@ -17,8 +17,6 @@ export const INSPECTABLES = [
   { id: 'house-warehouse', name: '红墙仓库', category: 'houses', note: '贴着赭黄商宅与主栈道西端的港口仓库。' },
   { id: 'house-west-cabin', name: '岸边小屋 · 西', category: 'houses', note: '主栈道旁两栋小红屋中的西侧一栋。' },
   { id: 'house-east-cabin', name: '岸边小屋 · 东', category: 'houses', note: '主栈道旁两栋小红屋中的东侧一栋。' },
-  { id: 'house-yellow-lane', name: '巷内黄屋', category: 'houses', note: '夹在两排红屋之间的黄色小楼。' },
-  { id: 'house-red-lane', name: '巷内红屋', category: 'houses', note: '暖红立面、横向屋脊的巷内小屋。' },
   { id: 'house-ivory', name: '象牙白小屋', category: 'houses', note: '东侧台地的象牙白小屋，纵向屋脊。' },
   { id: 'house-hero-gable', name: '红山墙主屋', category: 'houses', note: '东台地最醒目的红色人字山墙屋。' },
   { id: 'house-boathouse', name: '海湾船屋', category: 'houses', note: '深红色的海湾船屋，立在海湾登岸平台上。' },

@@ -9,6 +9,9 @@ const sphere = new THREE.SphereGeometry(1, 8, 6);
 const unitCylinder = new THREE.CylinderGeometry(1, 1, 1, 10);
 
 const MAIN_DECK_Y = 0.55;
+// House details stay authored at full size; this one scale keeps the seven
+// waterfront houses in proportion with the fishing boats and open terrace.
+const HOUSE_SCALE = 0.84;
 
 function inspectScope(parent, id) {
   const scope = new THREE.Group();
@@ -166,7 +169,7 @@ function addHouse(batch, materials, spec) {
 function buildHouse(batch, materials, spec) {
   const {
     x, z, width, depth, wallHeight, roofRise, wall = 'red', rotY = 0,
-    ridgeAlong = 'x', floorY: floorOverride, chimneys = [], features,
+    ridgeAlong = 'x', floorY: floorOverride, chimneys = [], features, scale = 1,
   } = spec;
   const ground = terrainHeight(x, z);
   const floorY = floorOverride ?? ground + 0.13;
@@ -175,16 +178,16 @@ function buildHouse(batch, materials, spec) {
   // Stone footing runs down into the island so it never floats on a slope.
   const footingBottom = Math.min(ground - 0.12, floorY - 0.16);
   const footingTop = Y0;
-  batch.add(box(width + 0.09, footingTop - footingBottom, depth + 0.09), materials.foundation, {
+  batch.add(box((width + 0.09) * scale, footingTop - footingBottom, (depth + 0.09) * scale), materials.foundation, {
     position: [x, (footingBottom + footingTop) / 2, z],
     rotation: [0, rotY, 0],
   });
-  batch.add(box(width + 0.135, 0.04, depth + 0.135), materials.stoneLight, {
-    position: [x, Y0 - 0.02, z],
+  batch.add(box((width + 0.135) * scale, 0.04 * scale, (depth + 0.135) * scale), materials.stoneLight, {
+    position: [x, Y0 - 0.02 * scale, z],
     rotation: [0, rotY, 0],
   });
 
-  batch.withTransform({ position: [x, Y0, z], rotation: [0, rotY, 0] }, () => {
+  batch.withTransform({ position: [x, Y0, z], rotation: [0, rotY, 0], scale: [scale, scale, scale] }, () => {
     const wallMat = materials.walls[wall];
     batch.add(box(width, wallHeight, depth), wallMat, { position: [0, wallHeight / 2, 0] });
 
@@ -263,6 +266,7 @@ function buildTownHouses(batch, materials, rng) {
   // 1 — the two-storey ochre merchant's house, dominating the upper terrace.
   addHouse(batch, materials, {
     inspectId: 'house-ochre',
+    scale: HOUSE_SCALE,
     x: -0.17, z: -0.34, width: 0.74, depth: 0.56, wallHeight: 0.62, roofRise: 0.34,
     wall: 'yellow', ridgeAlong: 'x', rotY: -0.09,
     chimneys: [[-0.23, -0.075], [0.2, -0.095, 0.12]],
@@ -290,6 +294,7 @@ function buildTownHouses(batch, materials, rng) {
   // 2 — red harbour warehouse, tucked against the ochre house.
   addHouse(batch, materials, {
     inspectId: 'house-warehouse',
+    scale: HOUSE_SCALE,
     x: -0.61, z: 0.43, width: 0.39, depth: 0.47, wallHeight: 0.36, roofRise: 0.22,
     wall: 'red', ridgeAlong: 'x', rotY: 0.05, floorY: 0.51,
     chimneys: [[0.075, -0.07]],
@@ -306,6 +311,7 @@ function buildTownHouses(batch, materials, rng) {
   // 3 & 4 — twin red cabins directly on the main boardwalk.
   addHouse(batch, materials, {
     inspectId: 'house-west-cabin',
+    scale: HOUSE_SCALE,
     x: 0.28, z: 0.59, width: 0.285, depth: 0.29, wallHeight: 0.35, roofRise: 0.21,
     wall: 'redDeep', ridgeAlong: 'x', rotY: 0.035, floorY: 0.50,
     chimneys: [[-0.05, -0.05, 0.11]],
@@ -322,6 +328,7 @@ function buildTownHouses(batch, materials, rng) {
 
   addHouse(batch, materials, {
     inspectId: 'house-east-cabin',
+    scale: HOUSE_SCALE,
     x: 0.72, z: 0.59, width: 0.30, depth: 0.29, wallHeight: 0.36, roofRise: 0.22,
     wall: 'red', ridgeAlong: 'x', rotY: -0.04, floorY: 0.49,
     chimneys: [[0.055, -0.055, 0.12]],
@@ -336,42 +343,10 @@ function buildTownHouses(batch, materials, rng) {
     },
   });
 
-  // 5 & 6 — two small pitched-roof houses standing just behind the boardwalk.
-  addHouse(batch, materials, {
-    inspectId: 'house-yellow-lane',
-    x: 0.56, z: -0.17, width: 0.27, depth: 0.27, wallHeight: 0.33, roofRise: 0.19,
-    wall: 'yellow', ridgeAlong: 'x', rotY: 0.035,
-    chimneys: [[-0.04, -0.055, 0.11]],
-    features: ({ halfW, halfD, wallHeight }) => {
-      const fz = halfD + 0.002;
-      win(-0.061, 0.195, fz, 0, { w: 0.082, h: 0.126, shutters: true, shutterMat: materials.walls.redDeep });
-      door(0.073, 0.112, fz, { w: 0.085, h: 0.205 });
-      win(halfW + 0.002, 0.195, -0.025, Math.PI / 2, { w: 0.085, h: 0.122 });
-      win(-halfW - 0.002, 0.195, 0.0, -Math.PI / 2, { w: 0.085, h: 0.122 });
-      win(halfW + 0.003, wallHeight + 0.064, 0, Math.PI / 2, { w: 0.06, h: 0.07 });
-      win(-halfW - 0.003, wallHeight + 0.064, 0, -Math.PI / 2, { w: 0.06, h: 0.07 });
-    },
-  });
-
-  addHouse(batch, materials, {
-    inspectId: 'house-red-lane',
-    x: 0.995, z: -0.18, width: 0.29, depth: 0.285, wallHeight: 0.34, roofRise: 0.21,
-    wall: 'redWarm', ridgeAlong: 'x', rotY: -0.05,
-    chimneys: [[0.04, -0.06, 0.12]],
-    features: ({ halfW, halfD, wallHeight }) => {
-      const fz = halfD + 0.002;
-      door(-0.062, 0.113, fz, { w: 0.09, h: 0.207 });
-      win(0.063, 0.2, fz, 0, { w: 0.1, h: 0.132 });
-      win(-halfW - 0.002, 0.2, -0.02, -Math.PI / 2, { w: 0.088, h: 0.128, lit: false });
-      win(halfW + 0.002, 0.2, -0.01, Math.PI / 2, { w: 0.088, h: 0.128 });
-      win(halfW + 0.003, wallHeight + 0.069, 0, Math.PI / 2, { w: 0.063, h: 0.074 });
-      win(-halfW - 0.003, wallHeight + 0.069, 0, -Math.PI / 2, { w: 0.063, h: 0.074 });
-    },
-  });
-
-  // 7 — the little ivory cottage pressed between red gable house and heather cliff.
+  // 5 — the little ivory cottage pressed between red gable house and heather cliff.
   addHouse(batch, materials, {
     inspectId: 'house-ivory',
+    scale: HOUSE_SCALE,
     x: 1.57, z: 0.34, width: 0.40, depth: 0.44, wallHeight: 0.35, roofRise: 0.25,
     wall: 'white', ridgeAlong: 'z', rotY: 0.02, floorY: 0.60,
     chimneys: [[0.085, -0.1, 0.1]],
@@ -387,9 +362,10 @@ function buildTownHouses(batch, materials, rng) {
     },
   });
 
-  // 8 — hero red gable house on the eastern terrace.
+  // 6 — hero red gable house on the eastern terrace.
   addHouse(batch, materials, {
     inspectId: 'house-hero-gable',
+    scale: HOUSE_SCALE,
     x: 1.54, z: -0.51, width: 0.68, depth: 0.56, wallHeight: 0.44, roofRise: 0.39,
     wall: 'red', ridgeAlong: 'z', rotY: -0.13,
     chimneys: [[0.155, -0.08, 0.13]],
@@ -411,9 +387,10 @@ function buildTownHouses(batch, materials, rng) {
     },
   });
 
-  // 9 — red boathouse on the raised heather-cove landing.
+  // 7 — red boathouse on the raised heather-cove landing.
   addHouse(batch, materials, {
     inspectId: 'house-boathouse',
+    scale: HOUSE_SCALE,
     x: 1.68, z: 1.57, width: 0.45, depth: 0.5, wallHeight: 0.37, roofRise: 0.235,
     wall: 'redDeep', ridgeAlong: 'z', rotY: 0.045, floorY: 0.535,
     chimneys: [[0.1, -0.12, 0.11]],

@@ -348,19 +348,19 @@ export function createBoats(materials) {
     {
       name: '渔船 · 左湾',
       x: -1.38,
-      z: 0.73,
-      yaw: 0.36,
-      scale: 0.86,
+      z: 0.91,
+      yaw: -0.14,
+      scale: 1.08,
       seed: 1109,
       phase: 0.4,
       bob: 1.0,
     },
     {
       name: '渔船 · 内湾',
-      x: -0.83,
-      z: 1.52,
-      yaw: 0.52,
-      scale: 0.82,
+      x: -1.18,
+      z: 1.50,
+      yaw: 0.38,
+      scale: 1.06,
       seed: 2911,
       phase: 2.2,
       bob: 0.82,
@@ -375,10 +375,11 @@ export function createBoats(materials) {
     built.group.scale.setScalar(config.scale);
     group.add(built.group);
     built.wake.scale.set(config.scale, config.scale, 1);
+    const wakeOffset = 0.085 * config.scale;
     built.wake.position.set(
-      config.x - Math.cos(config.yaw) * 0.085,
+      config.x - Math.cos(config.yaw) * wakeOffset,
       WATER_Y + 0.013,
-      config.z + Math.sin(config.yaw) * 0.085,
+      config.z + Math.sin(config.yaw) * wakeOffset,
     );
     built.wake.rotation.set(-Math.PI / 2, 0, config.yaw);
     group.add(built.wake);
@@ -400,8 +401,9 @@ export function createBoats(materials) {
 
       const c = Math.cos(currentYaw);
       const s = Math.sin(currentYaw);
-      wake.position.x = boat.position.x - c * 0.085;
-      wake.position.z = boat.position.z + s * 0.085;
+      const wakeOffset = 0.085 * config.scale;
+      wake.position.x = boat.position.x - c * wakeOffset;
+      wake.position.z = boat.position.z + s * wakeOffset;
       wake.rotation.z = currentYaw;
       wake.material.opacity = wakeBaseOpacity * (0.82 + 0.18 * Math.sin(time * 1.4 + phase + index));
     });

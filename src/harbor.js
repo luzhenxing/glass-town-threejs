@@ -31,16 +31,16 @@ export const VIEW_DEFINITIONS = {
     target: [0.12, 1.22, 0.42],
     az: 0.43,
     polar: 1.16,
-    radius: 7.8,
-    fitWidth: 2.65,
+    radius: 6.9,
+    fitWidth: 2.55,
   },
   houses: {
     label: '屋群',
-    target: [0.48, 2.04, -0.25],
+    target: [0.45, 1.88, -0.12],
     az: 0.78,
-    polar: 1.02,
-    radius: 8.0,
-    fitWidth: 2.8,
+    polar: 1.06,
+    radius: 7.2,
+    fitWidth: 2.6,
   },
 };
 
