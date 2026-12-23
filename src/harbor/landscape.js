@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inspectLabel } from './catalog.js';
 import { GeometryBatcher, TAU, clamp, fbm2, lerp, makeRng, smoothstep } from './utils.js';
 
 export const WATER_Y = 0.4;
@@ -19,6 +20,18 @@ const SITE_PADS = [
   { x: 1.54, z: -0.51, rx: 0.49, rz: 0.44, level: 0.56 }, // red gable house
   { x: 1.57, z: 0.34, rx: 0.46, rz: 0.43, level: 0.55 }, // ivory cottage and east pines
 ];
+
+// A plain named group keeps terrain, water and props addressable by the
+// atelier without changing any vertex, material or draw call in the harbour.
+function inspectScope(parent, id, build) {
+  const scope = new THREE.Group();
+  scope.name = `inspect:${id}`;
+  scope.userData.inspectableId = id;
+  scope.userData.inspectableLabel = inspectLabel(id);
+  parent.add(scope);
+  build(scope);
+  return scope;
+}
 
 /** Height of the sea floor / island above the base, before any props are placed. */
 export function terrainHeight(x, z) {
@@ -164,7 +177,6 @@ function buildTerrain(group) {
   mesh.receiveShadow = true;
   mesh.castShadow = true;
   group.add(mesh);
-  buildSolidEarth(group);
 }
 
 // Set by createLandscape before buildTerrain runs; keeps the terrain call tidy.
@@ -371,6 +383,12 @@ function buildSeabed(group, materials, rng) {
     }
   });
 
+  const fragments = new THREE.Group();
+  fragments.name = 'inspect:water-fragments';
+  fragments.userData.inspectableId = 'water-fragments';
+  fragments.userData.inspectableLabel = inspectLabel('water-fragments');
+  group.add(fragments);
+
   buckets.forEach((matrices, material) => {
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((m, index) => mesh.setMatrixAt(index, m));
@@ -378,7 +396,7 @@ function buildSeabed(group, materials, rng) {
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.name = `水下碎岩-${material.name}`;
-    group.add(mesh);
+    fragments.add(mesh);
   });
 }
 
@@ -422,21 +440,23 @@ function buildRocks(batch, materials, rng) {
   const stoneMats = [materials.stoneMid, materials.stoneLight, materials.stoneDark];
 
   // 1. A sparse broken necklace of shoreline stones.
-  let placed = 0;
-  for (let i = 0; i < 360 && placed < 26; i += 1) {
-    const x = rng.range(-2.1, 2.1);
-    const z = rng.range(-2.1, 2.1);
-    const h = terrainHeight(x, z);
-    if (h < WATER_Y - 0.045 || h > WATER_Y + 0.085) continue;
-    if (inPlantFreeZone(x, z, 0.025)) continue;
-    const size = rng.range(0.032, 0.082);
-    addRock(batch, rng, rng.pick(rockSources), x, z, size, rng() < 0.55 ? materials.stoneDark : rng.pick(stoneMats), {
-      y: Math.min(h, WATER_Y - 0.012),
-      sink: 0.17,
-      flatten: rng.range(0.58, 0.94),
-    });
-    placed += 1;
-  }
+  batch.withScope('rocks-shore', () => {
+    let placed = 0;
+    for (let i = 0; i < 360 && placed < 26; i += 1) {
+      const x = rng.range(-2.1, 2.1);
+      const z = rng.range(-2.1, 2.1);
+      const h = terrainHeight(x, z);
+      if (h < WATER_Y - 0.045 || h > WATER_Y + 0.085) continue;
+      if (inPlantFreeZone(x, z, 0.025)) continue;
+      const size = rng.range(0.032, 0.082);
+      addRock(batch, rng, rng.pick(rockSources), x, z, size, rng() < 0.55 ? materials.stoneDark : rng.pick(stoneMats), {
+        y: Math.min(h, WATER_Y - 0.012),
+        sink: 0.17,
+        flatten: rng.range(0.58, 0.94),
+      });
+      placed += 1;
+    }
+  });
 
   // 2. Outcrops along the three shelf lips of the lighthouse rise. Each ring
   // leaves an opening in front of the door, which also keeps the hero house
@@ -448,80 +468,89 @@ function buildRocks(batch, materials, rng) {
     { d: 0.79, spread: 0.04, count: 18, gap: 0.35, size: [0.055, 0.1], gapToHouse: 0.07 },
     { d: 0.99, spread: 0.035, count: 16, gap: 0.32, size: [0.05, 0.098], gapToHouse: 0.06 },
   ];
+  const terraceScopes = ['rocks-terrace-crown', 'rocks-terrace-mid', 'rocks-terrace-low'];
   rings.forEach((ring, ringIndex) => {
-    for (let i = 0; i < ring.count; i += 1) {
-      const angle = ((i + 0.4) / ring.count) * TAU + rng.range(-0.1, 0.1);
-      // Keep the door-facing stair as a clean cut between the terraces.
-      if (Math.abs(Math.atan2(Math.sin(angle - doorAngle), Math.cos(angle - doorAngle))) < ring.gap) continue;
-      const d = ring.d + rng.range(-ring.spread, ring.spread);
-      const x = PEAK.x + Math.cos(angle) * d * 1.05;
-      const z = PEAK.z + Math.sin(angle) * d * 0.96;
-      if (Math.abs(x) > 2.08 || Math.abs(z) > 2.08 || inPlantFreeZone(x, z, ring.gapToHouse)) continue;
-      const mat = ringIndex === 0
-        ? (rng() < 0.62 ? materials.stoneLight : materials.stoneMid)
-        : ringIndex === 1
-          ? rng.pick(stoneMats)
-          : (rng() < 0.56 ? materials.stoneMid : rng.pick([materials.stoneDark, materials.stoneLight]));
-      addRock(batch, rng, rng.pick(rockSources), x, z, rng.range(...ring.size), mat, {
-        flatten: rng.range(0.55, 0.88),
-        sink: rng.range(0.15, 0.22),
-      });
-    }
+    batch.withScope(terraceScopes[ringIndex], () => {
+      for (let i = 0; i < ring.count; i += 1) {
+        const angle = ((i + 0.4) / ring.count) * TAU + rng.range(-0.1, 0.1);
+        // Keep the door-facing stair as a clean cut between the terraces.
+        if (Math.abs(Math.atan2(Math.sin(angle - doorAngle), Math.cos(angle - doorAngle))) < ring.gap) continue;
+        const d = ring.d + rng.range(-ring.spread, ring.spread);
+        const x = PEAK.x + Math.cos(angle) * d * 1.05;
+        const z = PEAK.z + Math.sin(angle) * d * 0.96;
+        if (Math.abs(x) > 2.08 || Math.abs(z) > 2.08 || inPlantFreeZone(x, z, ring.gapToHouse)) continue;
+        const mat = ringIndex === 0
+          ? (rng() < 0.62 ? materials.stoneLight : materials.stoneMid)
+          : ringIndex === 1
+            ? rng.pick(stoneMats)
+            : (rng() < 0.56 ? materials.stoneMid : rng.pick([materials.stoneDark, materials.stoneLight]));
+        addRock(batch, rng, rng.pick(rockSources), x, z, rng.range(...ring.size), mat, {
+          flatten: rng.range(0.55, 0.88),
+          sink: rng.range(0.15, 0.22),
+        });
+      }
+    });
   });
 
   // 3. A few pale foreground boulders, kept off the boat landing and out of
   // the deck footprint. The lawn and the heather can show between them.
-  placed = 0;
-  for (let i = 0; i < 380 && placed < 22; i += 1) {
-    const x = rng.range(1.05, 2.12);
-    const z = rng.range(0.62, 2.1);
-    if (inPlantFreeZone(x, z, 0.04)) continue;
-    if (x > 1.18 && x < 2.13 && z > 0.96 && z < 2.04) continue;
-    const h = terrainHeight(x, z);
-    if (h < WATER_Y - 0.035 || h > 0.92) continue;
-    const size = rng.range(0.045, 0.112);
-    const mat = rng() < 0.42 ? materials.stoneMid : rng() < 0.68 ? materials.stoneLight : materials.stoneDark;
-    addRock(batch, rng, rng.pick(rockSources), x, z, size, mat, {
-      y: h - 0.022,
-      flatten: rng.range(0.56, 0.95),
-      sink: 0.12,
-    });
-    placed += 1;
-  }
+  batch.withScope('rocks-foreground', () => {
+    let placed = 0;
+    for (let i = 0; i < 380 && placed < 22; i += 1) {
+      const x = rng.range(1.05, 2.12);
+      const z = rng.range(0.62, 2.1);
+      if (inPlantFreeZone(x, z, 0.04)) continue;
+      if (x > 1.18 && x < 2.13 && z > 0.96 && z < 2.04) continue;
+      const h = terrainHeight(x, z);
+      if (h < WATER_Y - 0.035 || h > 0.92) continue;
+      const size = rng.range(0.045, 0.112);
+      const mat = rng() < 0.42 ? materials.stoneMid : rng() < 0.68 ? materials.stoneLight : materials.stoneDark;
+      addRock(batch, rng, rng.pick(rockSources), x, z, size, mat, {
+        y: h - 0.022,
+        flatten: rng.range(0.56, 0.95),
+        sink: 0.12,
+      });
+      placed += 1;
+    }
+  });
 
   // 4. A handful of chips at the wet edge, nowhere else.
-  for (let i = 0; i < 190; i += 1) {
-    const x = rng.range(-2.02, 2.02);
-    const z = rng.range(-2.02, 2.02);
-    const h = terrainHeight(x, z);
-    if (h < WATER_Y - 0.018 || h > WATER_Y + 0.04 || inPlantFreeZone(x, z, 0.015)) continue;
-    const size = rng.range(0.012, 0.03);
-    addRock(batch, rng, rockIco, x, z, size, rng() < 0.65 ? materials.stoneDark : materials.stoneMid, {
-      y: Math.min(h, WATER_Y - 0.012),
-      sink: 0.1,
-      flatten: rng.range(0.5, 0.88),
-    });
-  }
-}
-
-function createPine(batch, materials, x, z, height, rng, baseY) {
-  const y = baseY ?? terrainHeight(x, z);
-  const tiers = 5;
-  batch.withTransform({ position: [x, y - 0.015, z], rotation: [0, rng.range(0, TAU), 0] }, () => {
-    batch.add(trunkGeometry, materials.trunk, {
-      position: [0, height * 0.29, 0],
-      scale: [height * 0.032, height * 0.62, height * 0.032],
-    });
-    for (let i = 0; i < tiers; i += 1) {
-      const radius = height * 0.235 * (1 - i * 0.17);
-      const tierHeight = height * 0.31 * (1 - i * 0.075);
-      const mat = i === 0 ? materials.pineDark : i >= tiers - 2 ? materials.pineLight : materials.pineMid;
-      batch.add(coneGeometry, mat, {
-        position: [0, height * (0.37 + i * 0.125), 0],
-        rotation: [0, rng.range(0, TAU), 0],
-        scale: [radius, tierHeight, radius],
+  batch.withScope('rocks-wet-chips', () => {
+    for (let i = 0; i < 190; i += 1) {
+      const x = rng.range(-2.02, 2.02);
+      const z = rng.range(-2.02, 2.02);
+      const h = terrainHeight(x, z);
+      if (h < WATER_Y - 0.018 || h > WATER_Y + 0.04 || inPlantFreeZone(x, z, 0.015)) continue;
+      const size = rng.range(0.012, 0.03);
+      addRock(batch, rng, rockIco, x, z, size, rng() < 0.65 ? materials.stoneDark : materials.stoneMid, {
+        y: Math.min(h, WATER_Y - 0.012),
+        sink: 0.1,
+        flatten: rng.range(0.5, 0.88),
       });
     }
+  });
+}
+
+function createPine(batch, materials, x, z, height, rng, baseY, scopeId) {
+  const y = baseY ?? terrainHeight(x, z);
+  const tiers = 5;
+  batch.withScope(scopeId, () => {
+    batch.withTransform({ position: [x, y - 0.015, z], rotation: [0, rng.range(0, TAU), 0] }, () => {
+      batch.add(trunkGeometry, materials.trunk, {
+        position: [0, height * 0.29, 0],
+        scale: [height * 0.032, height * 0.62, height * 0.032],
+      });
+      for (let i = 0; i < tiers; i += 1) {
+        const radius = height * 0.235 * (1 - i * 0.17);
+        const tierHeight = height * 0.31 * (1 - i * 0.075);
+        const mat = i === 0 ? materials.pineDark : i >= tiers - 2 ? materials.pineLight : materials.pineMid;
+        batch.add(coneGeometry, mat, {
+          position: [0, height * (0.37 + i * 0.125), 0],
+          rotation: [0, rng.range(0, TAU), 0],
+          scale: [radius, tierHeight, radius],
+        });
+      }
+    });
   });
 }
 
@@ -583,9 +612,9 @@ function buildVegetation(batch, materials, rng) {
     [1.99, 0.32, 0.78],
     [1.76, 0.52, 0.55],
   ];
-  pines.forEach(([x, z, h]) => {
+  pines.forEach(([x, z, h], index) => {
     const y = Math.max(terrainHeight(x, z), WATER_Y + 0.045);
-    createPine(batch, materials, x, z, h, rng, y);
+    createPine(batch, materials, x, z, h, rng, y, `pine-${String(index + 1).padStart(2, '0')}`);
   });
 
   // Small pines tucked between rocks and cabins.
@@ -595,40 +624,44 @@ function buildVegetation(batch, materials, rng) {
     [1.92, -1.26, 0.44],
     [0.15, -1.26, 0.38],
   ];
-  saplings.forEach(([x, z, h]) => {
-    if (!inPlantFreeZone(x, z, 0)) createPine(batch, materials, x, z, h, rng, Math.max(terrainHeight(x, z), WATER_Y + 0.045));
+  saplings.forEach(([x, z, h], index) => {
+    if (!inPlantFreeZone(x, z, 0)) createPine(batch, materials, x, z, h, rng, Math.max(terrainHeight(x, z), WATER_Y + 0.045), `sapling-${String(index + 1).padStart(2, '0')}`);
   });
 
   // Moss cushions on stones and bare slopes.
-  let mossPlaced = 0;
-  for (let i = 0; i < 420 && mossPlaced < 38; i += 1) {
-    const x = rng.range(-1.4, 2.12);
-    const z = rng.range(-2.08, 2.05);
-    if (inPlantFreeZone(x, z, 0.05)) continue;
-    const h = terrainHeight(x, z);
-    if (h < WATER_Y + 0.09 || slopeAt(x, z) > 0.62) continue;
-    const highland = Math.hypot(x - PEAK.x, z - PEAK.z) < 1.05;
-    const coveSide = x > 1.15 && z > 0.55;
-    if (!highland && !coveSide && rng() < 0.65) continue;
-    const r = rng.range(0.055, 0.15);
-    batch.add(icoGeometryDetailed, rng() < 0.52 ? materials.mossLight : materials.mossDark, {
-      position: [x, h + 0.008, z],
-      rotation: [rng.range(-0.15, 0.15), rng.range(0, TAU), rng.range(-0.15, 0.15)],
-      scale: [r, rng.range(0.027, 0.05), r * rng.range(0.65, 1.05)],
-    });
-    mossPlaced += 1;
-  }
+  batch.withScope('moss-cushions', () => {
+    let mossPlaced = 0;
+    for (let i = 0; i < 420 && mossPlaced < 38; i += 1) {
+      const x = rng.range(-1.4, 2.12);
+      const z = rng.range(-2.08, 2.05);
+      if (inPlantFreeZone(x, z, 0.05)) continue;
+      const h = terrainHeight(x, z);
+      if (h < WATER_Y + 0.09 || slopeAt(x, z) > 0.62) continue;
+      const highland = Math.hypot(x - PEAK.x, z - PEAK.z) < 1.05;
+      const coveSide = x > 1.15 && z > 0.55;
+      if (!highland && !coveSide && rng() < 0.65) continue;
+      const r = rng.range(0.055, 0.15);
+      batch.add(icoGeometryDetailed, rng() < 0.52 ? materials.mossLight : materials.mossDark, {
+        position: [x, h + 0.008, z],
+        rotation: [rng.range(-0.15, 0.15), rng.range(0, TAU), rng.range(-0.15, 0.15)],
+        scale: [r, rng.range(0.027, 0.05), r * rng.range(0.65, 1.05)],
+      });
+      mossPlaced += 1;
+    }
+  });
 
   // Grasses in the damp crevices.
-  let tufts = 0;
-  for (let i = 0; i < 520 && tufts < 68; i += 1) {
-    const x = rng.range(-0.7, 2.1);
-    const z = rng.range(-1.9, 1.98);
-    const h = terrainHeight(x, z);
-    if (h < WATER_Y + 0.055 || inPlantFreeZone(x, z, 0.02)) continue;
-    addGrassTuft(batch, materials, x, z, rng);
-    tufts += 1;
-  }
+  batch.withScope('grass-tufts', () => {
+    let tufts = 0;
+    for (let i = 0; i < 520 && tufts < 68; i += 1) {
+      const x = rng.range(-0.7, 2.1);
+      const z = rng.range(-1.9, 1.98);
+      const h = terrainHeight(x, z);
+      if (h < WATER_Y + 0.055 || inPlantFreeZone(x, z, 0.02)) continue;
+      addGrassTuft(batch, materials, x, z, rng);
+      tufts += 1;
+    }
+  });
 
   // Pink heather spills over the foreground cliff and the hill shoulders.
   const heatherSpots = [
@@ -637,38 +670,40 @@ function buildVegetation(batch, materials, rng) {
     [0.97, -1.30, 0.75],
     [0.97, -0.895, 0.72],
   ];
-  const heathers = [];
-  heatherSpots.forEach(([x, z, s]) => {
-    if (!inPlantFreeZone(x, z, 0.0) && terrainHeight(x, z) > WATER_Y + 0.05 && slopeAt(x, z) < 0.55) heathers.push([x, z, s]);
-  });
-  for (let i = 0; i < 420 && heathers.length < 20; i += 1) {
-    const x = rng.range(0.72, 2.12);
-    const z = rng.range(0.25, 2.12);
-    if (inPlantFreeZone(x, z, 0.04)) continue;
-    const h = terrainHeight(x, z);
-    if (h < WATER_Y + 0.07 || h > HILL.mid + 0.045 || slopeAt(x, z) > 0.45) continue;
-    if (heathers.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 0.22)) continue;
-    heathers.push([x, z, rng.range(0.65, 1.0)]);
-  }
-  heathers.forEach(([x, z, s]) => addHeather(batch, materials, x, z, rng, s));
-
-  // Tiny secondary heather buds to feather the edges of each drift.
-  heathers.slice(0, 10).forEach(([x, z, s]) => {
-    for (let i = 0; i < 4; i += 1) {
-      const ox = rng.range(-0.15, 0.15) * s;
-      const oz = rng.range(-0.13, 0.13) * s;
-      if (inPlantFreeZone(x + ox, z + oz, 0)) continue;
-      const y = terrainHeight(x + ox, z + oz);
-      if (y < WATER_Y + 0.055) continue;
-      for (let j = 0; j < 3; j += 1) {
-        const size = rng.range(0.011, 0.022);
-        batch.add(blossomGeometry, rng.pick([materials.flowerPink, materials.flowerRose, materials.flowerPale]), {
-          position: [x + ox + rng.range(-0.04, 0.04), y + rng.range(0.025, 0.06), z + oz + rng.range(-0.04, 0.04)],
-          rotation: [rng.range(0, TAU), rng.range(0, TAU), 0],
-          scale: [size, size, size],
-        });
-      }
+  batch.withScope('heather-drifts', () => {
+    const heathers = [];
+    heatherSpots.forEach(([x, z, s]) => {
+      if (!inPlantFreeZone(x, z, 0.0) && terrainHeight(x, z) > WATER_Y + 0.05 && slopeAt(x, z) < 0.55) heathers.push([x, z, s]);
+    });
+    for (let i = 0; i < 420 && heathers.length < 20; i += 1) {
+      const x = rng.range(0.72, 2.12);
+      const z = rng.range(0.25, 2.12);
+      if (inPlantFreeZone(x, z, 0.04)) continue;
+      const h = terrainHeight(x, z);
+      if (h < WATER_Y + 0.07 || h > HILL.mid + 0.045 || slopeAt(x, z) > 0.45) continue;
+      if (heathers.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 0.22)) continue;
+      heathers.push([x, z, rng.range(0.65, 1.0)]);
     }
+    heathers.forEach(([x, z, s]) => addHeather(batch, materials, x, z, rng, s));
+
+    // Tiny secondary heather buds to feather the edges of each drift.
+    heathers.slice(0, 10).forEach(([x, z, s]) => {
+      for (let i = 0; i < 4; i += 1) {
+        const ox = rng.range(-0.15, 0.15) * s;
+        const oz = rng.range(-0.13, 0.13) * s;
+        if (inPlantFreeZone(x + ox, z + oz, 0)) continue;
+        const y = terrainHeight(x + ox, z + oz);
+        if (y < WATER_Y + 0.055) continue;
+        for (let j = 0; j < 3; j += 1) {
+          const size = rng.range(0.011, 0.022);
+          batch.add(blossomGeometry, rng.pick([materials.flowerPink, materials.flowerRose, materials.flowerPale]), {
+            position: [x + ox + rng.range(-0.04, 0.04), y + rng.range(0.025, 0.06), z + oz + rng.range(-0.04, 0.04)],
+            rotation: [rng.range(0, TAU), rng.range(0, TAU), 0],
+            scale: [size, size, size],
+          });
+        }
+      }
+    });
   });
 }
 
@@ -710,7 +745,12 @@ function buildWater(group, materials, textures, rng) {
   water.position.y = 0.0;
   water.receiveShadow = true;
   water.renderOrder = 1;
-  group.add(water);
+  const waterLayer = new THREE.Group();
+  waterLayer.name = 'inspect:water-surface';
+  waterLayer.userData.inspectableId = 'water-surface';
+  waterLayer.userData.inspectableLabel = inspectLabel('water-surface');
+  waterLayer.add(water);
+  group.add(waterLayer);
 
   const reflectionSpecs = [
     [-0.42, 1.2, 0.085, 0.62, 0xf5a14d, 0.3],
@@ -726,6 +766,11 @@ function buildWater(group, materials, textures, rng) {
     [-0.96, 1.14, 0.07, 0.32, 0x83d3d2, 0.16],
   ];
   const reflections = [];
+  const reflectionLayer = new THREE.Group();
+  reflectionLayer.name = 'inspect:water-reflections';
+  reflectionLayer.userData.inspectableId = 'water-reflections';
+  reflectionLayer.userData.inspectableLabel = inspectLabel('water-reflections');
+  group.add(reflectionLayer);
   reflectionSpecs.forEach(([x, z, width, length, color, opacity], index) => {
     const material = new THREE.MeshBasicMaterial({
       map: textures.reflection,
@@ -743,7 +788,7 @@ function buildWater(group, materials, textures, rng) {
     streak.position.set(x, WATER_Y + 0.009, z);
     streak.renderOrder = 2;
     streak.name = '碎光倒影';
-    group.add(streak);
+    reflectionLayer.add(streak);
     reflections.push({ mesh: streak, baseX: x, baseZ: z, baseOpacity: opacity, phase: index * 1.37 + rng.range(0, 1) });
   });
 
@@ -765,8 +810,9 @@ export function createLandscape(materials, textures) {
   texturesSoilMap.needsUpdate = true;
 
   const rng = makeRng(20260718);
-  buildTerrain(group);
-  buildSeabed(group, materials, makeRng(8871));
+  inspectScope(group, 'earth-core', (scope) => buildSolidEarth(scope));
+  inspectScope(group, 'terrain', (scope) => buildTerrain(scope));
+  inspectScope(group, 'water-bottom', (scope) => buildSeabed(scope, materials, makeRng(8871)));
 
   const batch = new GeometryBatcher();
   buildRocks(batch, materials, rng);

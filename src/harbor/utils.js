@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { inspectLabel } from './catalog.js';
 
 export const TAU = Math.PI * 2;
 
@@ -88,6 +89,8 @@ export function matrixFrom({ position = [0, 0, 0], rotation = [0, 0, 0], scale =
 export class GeometryBatcher {
   constructor() {
     this.buckets = new Map();
+    this.scopes = new Map();
+    this.activeScope = null;
     this.stack = [new THREE.Matrix4()];
   }
 
@@ -103,6 +106,32 @@ export class GeometryBatcher {
     } finally {
       this.stack.pop();
     }
+  }
+
+  /**
+   * Give everything added inside `fn` its own inspect group. Batches stay
+   * merged by material for cheap rendering, while each object can still be
+   * hidden, framed and measured on its own by the atelier.
+   */
+  withScope(id, fn) {
+    const previous = this.activeScope;
+    let scope = this.scopes.get(id);
+    if (!scope) {
+      scope = { id, buckets: new Map(), node: null };
+      this.scopes.set(id, scope);
+    }
+    this.activeScope = scope;
+    try {
+      return fn();
+    } finally {
+      this.activeScope = previous;
+    }
+  }
+
+  getScopeNode(id) {
+    const scope = this.scopes.get(id);
+    if (!scope?.node) throw new Error(`Geometry scope "${id}" has not been built.`);
+    return scope.node;
   }
 
   add(geometry, material, transform = {}) {
@@ -125,17 +154,36 @@ export class GeometryBatcher {
       piece.computeVertexNormals();
     }
 
-    let bucket = this.buckets.get(material);
+    const buckets = this.activeScope ? this.activeScope.buckets : this.buckets;
+    let bucket = buckets.get(material);
     if (!bucket) {
       bucket = [];
-      this.buckets.set(material, bucket);
+      buckets.set(material, bucket);
     }
     bucket.push(piece);
     return this;
   }
 
   build(parent, { castShadow = true, receiveShadow = true } = {}) {
-    for (const [material, pieces] of this.buckets) {
+    this.#mergeInto(parent, this.buckets, { castShadow, receiveShadow });
+    this.buckets.clear();
+
+    for (const scope of this.scopes.values()) {
+      const group = new THREE.Group();
+      // Keep the machine id out of the scene's human-facing mesh names so
+      // existing lookups (for example "岩石岛屿地表") stay unambiguous.
+      group.name = `inspect:${scope.id}`;
+      group.userData.inspectableId = scope.id;
+      group.userData.inspectableLabel = inspectLabel(scope.id);
+      this.#mergeInto(group, scope.buckets, { castShadow, receiveShadow });
+      scope.buckets.clear();
+      scope.node = group;
+      parent.add(group);
+    }
+  }
+
+  #mergeInto(parent, buckets, { castShadow, receiveShadow }) {
+    for (const [material, pieces] of buckets) {
       if (!pieces.length) continue;
       const merged = mergeGeometries(pieces, false);
       pieces.forEach((piece) => piece.dispose());
@@ -151,7 +199,6 @@ export class GeometryBatcher {
       mesh.name = flags.label || material.name || 'batched';
       parent.add(mesh);
     }
-    this.buckets.clear();
   }
 }
 

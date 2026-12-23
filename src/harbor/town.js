@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inspectLabel } from './catalog.js';
 import { GLASS_HALF, PEAK, WATER_Y, terrainHeight } from './landscape.js';
 import { GeometryBatcher, TAU, clamp, cylinderBetween, lerp, makeRng } from './utils.js';
 import { createBoats } from './boats.js';
@@ -8,6 +9,15 @@ const sphere = new THREE.SphereGeometry(1, 8, 6);
 const unitCylinder = new THREE.CylinderGeometry(1, 1, 1, 10);
 
 const MAIN_DECK_Y = 0.55;
+
+function inspectScope(parent, id) {
+  const scope = new THREE.Group();
+  scope.name = `inspect:${id}`;
+  scope.userData.inspectableId = id;
+  scope.userData.inspectableLabel = inspectLabel(id);
+  parent.add(scope);
+  return scope;
+}
 
 function makeRoofGeometry(length, halfSpan, rise, options = {}) {
   const { overhangSide = 0.07, overhangGable = 0.08, thickness = 0.045, tile = 0.76 } = options;
@@ -149,6 +159,11 @@ function addChimney(batch, materials, x, z, wallHeight, roofRise, extra = 0.15) 
  * (or Z for gable-front houses); the front is always the +Z wall.
  */
 function addHouse(batch, materials, spec) {
+  if (!spec.inspectId) throw new Error('Every house needs an inspectId for the atelier.');
+  return batch.withScope(spec.inspectId, () => buildHouse(batch, materials, spec));
+}
+
+function buildHouse(batch, materials, spec) {
   const {
     x, z, width, depth, wallHeight, roofRise, wall = 'red', rotY = 0,
     ridgeAlong = 'x', floorY: floorOverride, chimneys = [], features,
@@ -247,6 +262,7 @@ function buildTownHouses(batch, materials, rng) {
 
   // 1 — the two-storey ochre merchant's house, dominating the upper terrace.
   addHouse(batch, materials, {
+    inspectId: 'house-ochre',
     x: -0.17, z: -0.34, width: 0.74, depth: 0.56, wallHeight: 0.62, roofRise: 0.34,
     wall: 'yellow', ridgeAlong: 'x', rotY: -0.09,
     chimneys: [[-0.23, -0.075], [0.2, -0.095, 0.12]],
@@ -273,6 +289,7 @@ function buildTownHouses(batch, materials, rng) {
 
   // 2 — red harbour warehouse, tucked against the ochre house.
   addHouse(batch, materials, {
+    inspectId: 'house-warehouse',
     x: -0.61, z: 0.43, width: 0.39, depth: 0.47, wallHeight: 0.36, roofRise: 0.22,
     wall: 'red', ridgeAlong: 'x', rotY: 0.05, floorY: 0.51,
     chimneys: [[0.075, -0.07]],
@@ -288,6 +305,7 @@ function buildTownHouses(batch, materials, rng) {
 
   // 3 & 4 — twin red cabins directly on the main boardwalk.
   addHouse(batch, materials, {
+    inspectId: 'house-west-cabin',
     x: 0.28, z: 0.59, width: 0.285, depth: 0.29, wallHeight: 0.35, roofRise: 0.21,
     wall: 'redDeep', ridgeAlong: 'x', rotY: 0.035, floorY: 0.50,
     chimneys: [[-0.05, -0.05, 0.11]],
@@ -303,6 +321,7 @@ function buildTownHouses(batch, materials, rng) {
   });
 
   addHouse(batch, materials, {
+    inspectId: 'house-east-cabin',
     x: 0.72, z: 0.59, width: 0.30, depth: 0.29, wallHeight: 0.36, roofRise: 0.22,
     wall: 'red', ridgeAlong: 'x', rotY: -0.04, floorY: 0.49,
     chimneys: [[0.055, -0.055, 0.12]],
@@ -319,6 +338,7 @@ function buildTownHouses(batch, materials, rng) {
 
   // 5 & 6 — two small pitched-roof houses standing just behind the boardwalk.
   addHouse(batch, materials, {
+    inspectId: 'house-yellow-lane',
     x: 0.56, z: -0.17, width: 0.27, depth: 0.27, wallHeight: 0.33, roofRise: 0.19,
     wall: 'yellow', ridgeAlong: 'x', rotY: 0.035,
     chimneys: [[-0.04, -0.055, 0.11]],
@@ -334,6 +354,7 @@ function buildTownHouses(batch, materials, rng) {
   });
 
   addHouse(batch, materials, {
+    inspectId: 'house-red-lane',
     x: 0.995, z: -0.18, width: 0.29, depth: 0.285, wallHeight: 0.34, roofRise: 0.21,
     wall: 'redWarm', ridgeAlong: 'x', rotY: -0.05,
     chimneys: [[0.04, -0.06, 0.12]],
@@ -350,6 +371,7 @@ function buildTownHouses(batch, materials, rng) {
 
   // 7 — the little ivory cottage pressed between red gable house and heather cliff.
   addHouse(batch, materials, {
+    inspectId: 'house-ivory',
     x: 1.57, z: 0.34, width: 0.40, depth: 0.44, wallHeight: 0.35, roofRise: 0.25,
     wall: 'white', ridgeAlong: 'z', rotY: 0.02, floorY: 0.60,
     chimneys: [[0.085, -0.1, 0.1]],
@@ -367,6 +389,7 @@ function buildTownHouses(batch, materials, rng) {
 
   // 8 — hero red gable house on the eastern terrace.
   addHouse(batch, materials, {
+    inspectId: 'house-hero-gable',
     x: 1.54, z: -0.51, width: 0.68, depth: 0.56, wallHeight: 0.44, roofRise: 0.39,
     wall: 'red', ridgeAlong: 'z', rotY: -0.13,
     chimneys: [[0.155, -0.08, 0.13]],
@@ -390,6 +413,7 @@ function buildTownHouses(batch, materials, rng) {
 
   // 9 — red boathouse on the raised heather-cove landing.
   addHouse(batch, materials, {
+    inspectId: 'house-boathouse',
     x: 1.68, z: 1.57, width: 0.45, depth: 0.5, wallHeight: 0.37, roofRise: 0.235,
     wall: 'redDeep', ridgeAlong: 'z', rotY: 0.045, floorY: 0.535,
     chimneys: [[0.1, -0.12, 0.11]],
@@ -409,10 +433,12 @@ function buildTownHouses(batch, materials, rng) {
   const steps = [
     [1.53, 0.72], [1.58, 0.84], [1.60, 0.955],
   ];
-  steps.forEach(([sx, sz], index) => {
-    batch.add(box(0.16, 0.035, 0.085), index % 2 ? materials.stoneMid : materials.stoneLight, {
-      position: [sx + rng.range(-0.01, 0.01), terrainHeight(sx, sz) + 0.018, sz],
-      rotation: [rng.range(-0.03, 0.03), rng.range(-0.18, 0.18), 0],
+  batch.withScope('dock-stone-steps', () => {
+    steps.forEach(([sx, sz], index) => {
+      batch.add(box(0.16, 0.035, 0.085), index % 2 ? materials.stoneMid : materials.stoneLight, {
+        position: [sx + rng.range(-0.01, 0.01), terrainHeight(sx, sz) + 0.018, sz],
+        rotation: [rng.range(-0.03, 0.03), rng.range(-0.18, 0.18), 0],
+      });
     });
   });
 }
@@ -630,23 +656,23 @@ function addBoardwalk(batch, materials, rng) {
     { x: 1.25, z: 1.045, y: 0.552 },
     { x: 1.43, z: 1.19, y: 0.562 },
   ];
-  addPlankPath(batch, materials, mainPath, 0.295, rng);
+  batch.withScope('dock-main', () => addPlankPath(batch, materials, mainPath, 0.295, rng));
 
   // A finger pier reaching out into the bay, and a shorter landing stage.
-  addPlankPath(batch, materials, [
+  batch.withScope('dock-finger', () => addPlankPath(batch, materials, [
     { x: -0.02, z: 0.87, y: 0.55 },
     { x: -0.04, z: 1.06, y: 0.53 },
     { x: -0.015, z: 1.27, y: 0.505 },
-  ], 0.155, rng, { bracing: false });
+  ], 0.155, rng, { bracing: false }));
 
-  addPlankPath(batch, materials, [
+  batch.withScope('dock-west', () => addPlankPath(batch, materials, [
     { x: -0.38, z: 0.9, y: 0.552 },
     { x: -0.48, z: 1.07, y: 0.52 },
     { x: -0.54, z: 1.2, y: 0.5 },
-  ], 0.14, rng, { bracing: false });
+  ], 0.14, rng, { bracing: false }));
 
   // The heather-cove landing stage around the boathouse.
-  addRectDeck(batch, materials, { x: 1.68, z: 1.49, width: 0.78, depth: 0.86, y: 0.57, rng, postGrid: [4, 4] });
+  batch.withScope('dock-cove', () => addRectDeck(batch, materials, { x: 1.68, z: 1.49, width: 0.78, depth: 0.86, y: 0.57, rng, postGrid: [4, 4] }));
 
   // Mooring bollards along the water-facing edges.
   const bollards = [
@@ -662,36 +688,42 @@ function addBoardwalk(batch, materials, rng) {
     [2.04, 0.57, 1.86, 0.12, true],
     [2.04, 0.57, 1.14, 0.11, false],
   ];
-  bollards.forEach(([x, y, z, height, rope]) => addBollard(batch, materials, { x, y, z, height, radius: 0.031, rope }));
+  batch.withScope('dock-bollards', () => {
+    bollards.forEach(([x, y, z, height, rope]) => addBollard(batch, materials, { x, y, z, height, radius: 0.031, rope }));
+  });
 
   // Cargo clustered in gaps where it does not obstruct a door.
-  addCrate(batch, materials, { x: -0.37, y: 0.556, z: 0.842, rotY: 0.12, size: [0.108, 0.095, 0.1] });
-  addCrate(batch, materials, { x: -0.375, y: 0.651, z: 0.847, rotY: -0.16, size: [0.078, 0.07, 0.075] });
-  addCrate(batch, materials, { x: 0.475, y: 0.542, z: 0.89, rotY: -0.08, size: [0.1, 0.09, 0.096] });
-  addBarrel(batch, materials, { x: 0.535, y: 0.542, z: 0.925, scale: 0.85 });
-  addBarrel(batch, materials, { x: 0.89, y: 0.535, z: 0.875, scale: 0.95 });
-  addCrate(batch, materials, { x: 0.958, y: 0.535, z: 0.855, rotY: 0.3, size: [0.09, 0.082, 0.086] });
-  addCrate(batch, materials, { x: 1.105, y: 0.542, z: 0.95, rotY: -0.2, size: [0.1, 0.088, 0.094] });
-  addCrate(batch, materials, { x: 1.118, y: 0.63, z: 0.955, rotY: 0.08, size: [0.076, 0.065, 0.072] });
+  batch.withScope('dock-cargo', () => {
+    addCrate(batch, materials, { x: -0.37, y: 0.556, z: 0.842, rotY: 0.12, size: [0.108, 0.095, 0.1] });
+    addCrate(batch, materials, { x: -0.375, y: 0.651, z: 0.847, rotY: -0.16, size: [0.078, 0.07, 0.075] });
+    addCrate(batch, materials, { x: 0.475, y: 0.542, z: 0.89, rotY: -0.08, size: [0.1, 0.09, 0.096] });
+    addBarrel(batch, materials, { x: 0.535, y: 0.542, z: 0.925, scale: 0.85 });
+    addBarrel(batch, materials, { x: 0.89, y: 0.535, z: 0.875, scale: 0.95 });
+    addCrate(batch, materials, { x: 0.958, y: 0.535, z: 0.855, rotY: 0.3, size: [0.09, 0.082, 0.086] });
+    addCrate(batch, materials, { x: 1.105, y: 0.542, z: 0.95, rotY: -0.2, size: [0.1, 0.088, 0.094] });
+    addCrate(batch, materials, { x: 1.118, y: 0.63, z: 0.955, rotY: 0.08, size: [0.076, 0.065, 0.072] });
 
-  // Boathouse apron cargo.
-  addCrate(batch, materials, { x: 1.385, y: 0.57, z: 1.73, rotY: 0.14, size: [0.112, 0.1, 0.104] });
-  addCrate(batch, materials, { x: 1.39, y: 0.67, z: 1.735, rotY: -0.12, size: [0.08, 0.074, 0.078] });
-  addBarrel(batch, materials, { x: 1.385, y: 0.57, z: 1.49, scale: 0.96 });
-  addBarrel(batch, materials, { x: 1.39, y: 0.57, z: 1.59, scale: 0.88 });
-  addCrate(batch, materials, { x: 1.985, y: 0.57, z: 1.73, rotY: -0.24, size: [0.102, 0.092, 0.098] });
-  addCrate(batch, materials, { x: 1.97, y: 0.57, z: 1.12, rotY: 0.18, size: [0.095, 0.085, 0.09] });
-  addCrate(batch, materials, { x: 1.51, y: 0.57, z: 1.853, rotY: 0.06, size: [0.088, 0.078, 0.083] });
-  addBarrel(batch, materials, { x: 1.87, y: 0.57, z: 1.865, scale: 0.86 });
+    // Boathouse apron cargo.
+    addCrate(batch, materials, { x: 1.385, y: 0.57, z: 1.73, rotY: 0.14, size: [0.112, 0.1, 0.104] });
+    addCrate(batch, materials, { x: 1.39, y: 0.67, z: 1.735, rotY: -0.12, size: [0.08, 0.074, 0.078] });
+    addBarrel(batch, materials, { x: 1.385, y: 0.57, z: 1.49, scale: 0.96 });
+    addBarrel(batch, materials, { x: 1.39, y: 0.57, z: 1.59, scale: 0.88 });
+    addCrate(batch, materials, { x: 1.985, y: 0.57, z: 1.73, rotY: -0.24, size: [0.102, 0.092, 0.098] });
+    addCrate(batch, materials, { x: 1.97, y: 0.57, z: 1.12, rotY: 0.18, size: [0.095, 0.085, 0.09] });
+    addCrate(batch, materials, { x: 1.51, y: 0.57, z: 1.853, rotY: 0.06, size: [0.088, 0.078, 0.083] });
+    addBarrel(batch, materials, { x: 1.87, y: 0.57, z: 1.865, scale: 0.86 });
+  });
 
   // A coil of rope on the main deck.
-  for (const [r, yy] of [[0.046, 0.548], [0.033, 0.558], [0.02, 0.566]]) {
-    const coil = new THREE.TorusGeometry(r, 0.011, 5, 16);
-    batch.add(coil, materials.rope, { position: [0.64, yy, 0.835], rotation: [Math.PI / 2, 0, rng.range(0, TAU)] });
-  }
+  batch.withScope('dock-rope', () => {
+    for (const [r, yy] of [[0.046, 0.548], [0.033, 0.558], [0.02, 0.566]]) {
+      const coil = new THREE.TorusGeometry(r, 0.011, 5, 16);
+      batch.add(coil, materials.rope, { position: [0.64, yy, 0.835], rotation: [Math.PI / 2, 0, rng.range(0, TAU)] });
+    }
+  });
 }
 
-function buildLighthouse(batch, materials, rng, group, haloTexture) {
+function buildLighthouse(batch, materials, rng, haloTexture) {
   const baseY = terrainHeight(PEAK.x, PEAK.z);
   const towerBase = baseY + 0.055;
   const towerHeight = 0.98;
@@ -701,7 +733,7 @@ function buildLighthouse(batch, materials, rng, group, haloTexture) {
   const galleryY = towerBase + towerHeight;
   const doorAngle = 0.78;
 
-  batch.withTransform({ position: [PEAK.x, 0, PEAK.z] }, () => {
+  batch.withScope('lighthouse', () => batch.withTransform({ position: [PEAK.x, 0, PEAK.z] }, () => {
     // Heavy octagonal footing beds the tower into the flat summit terrace.
     batch.add(new THREE.CylinderGeometry(0.288, 0.33, 0.16, 8), materials.foundation, { position: [0, baseY + 0.02, 0], rotation: [0, Math.PI / 8, 0] });
     batch.add(new THREE.CylinderGeometry(0.242, 0.258, 0.034, 24), materials.stoneMid, { position: [0, towerBase + 0.028, 0] });
@@ -805,7 +837,7 @@ function buildLighthouse(batch, materials, rng, group, haloTexture) {
     batch.add(sphere, materials.brass, { position: [0, roofApexY + 0.034, 0], scale: [0.02, 0.02, 0.02] });
     batch.add(unitCylinder, materials.iron, { position: [0, roofApexY + 0.095, 0], scale: [0.005, 0.115, 0.005] });
     batch.add(sphere, materials.brass, { position: [0, roofApexY + 0.158, 0], scale: [0.009, 0.009, 0.009] });
-  });
+  }));
 
   // The curved glass room is kept as its own mesh so the physical transmission
   // effect reads cleanly against the lit lens inside.
@@ -817,13 +849,11 @@ function buildLighthouse(batch, materials, rng, group, haloTexture) {
   glass.position.set(PEAK.x, glassY, PEAK.z);
   glass.name = '灯塔灯室玻璃';
   glass.renderOrder = 2;
-  group.add(glass);
 
   const lightY = galleryY + 0.092 + 0.225 / 2;
   const light = new THREE.PointLight(0xffb357, 1.0, 2.4, 2);
   light.position.set(PEAK.x, lightY, PEAK.z);
   light.name = '灯塔暖光';
-  group.add(light);
 
   const spriteMaterial = new THREE.SpriteMaterial({
     map: haloTexture,
@@ -839,9 +869,8 @@ function buildLighthouse(batch, materials, rng, group, haloTexture) {
   halo.scale.setScalar(0.48);
   halo.name = '灯塔光晕';
   halo.renderOrder = 3;
-  group.add(halo);
 
-  return { light, halo, baseIntensity: 1.0 };
+  return { light, halo, glass, baseIntensity: 1.0 };
 }
 
 function makeHaloTexture() {
@@ -871,21 +900,31 @@ export function createTown(materials, textures) {
 
   buildTownHouses(batch, materials, rng);
   addBoardwalk(batch, materials, makeRng(97113));
-  const lighthouse = buildLighthouse(batch, materials, rng, group, haloTexture);
+  const lighthouse = buildLighthouse(batch, materials, rng, haloTexture);
 
   // Dock lanterns: geometry joins the static batch; their lights stay dynamic.
+  const lampIds = ['dock-lamp-west', 'dock-lamp-east'];
   const lampSockets = [
-    addLanternPole(batch, materials, { x: 0.955, y: 0.548, z: 0.985, height: 0.385, arm: -0.015 }),
-    addLanternPole(batch, materials, { x: 2.015, y: 0.57, z: 1.84, height: 0.375, arm: -0.012 }),
-  ];
+    { id: 'dock-lamp-west', spec: { x: 0.955, y: 0.548, z: 0.985, height: 0.385, arm: -0.015 } },
+    { id: 'dock-lamp-east', spec: { x: 2.015, y: 0.57, z: 1.84, height: 0.375, arm: -0.012 } },
+  ].map(({ id, spec }) => batch.withScope(id, () => addLanternPole(batch, materials, spec)));
   batch.build(group, { castShadow: true, receiveShadow: true });
+
+  // Parts that are not in the merged static batch (the curved lantern glass,
+  // lights, sprites and animated boats) join the same named scopes so pulling
+  // one item out never leaves behind a piece of it.
+  const lighthouseScope = batch.getScopeNode('lighthouse');
+  if (!lighthouseScope) throw new Error('The lighthouse scope was not built.');
+  lighthouseScope.add(lighthouse.glass, lighthouse.light, lighthouse.halo);
 
   const lampLights = [];
   lampSockets.forEach(([x, y, z], index) => {
+    const scope = batch.getScopeNode(lampIds[index]);
+    if (!scope) throw new Error(`The dock lantern scope "${lampIds[index]}" was not built.`);
     const light = new THREE.PointLight(0xffb45e, index === 0 ? 0.75 : 0.55, 1.6, 2);
     light.position.set(x, y, z);
     light.name = `码头灯 ${index + 1}`;
-    group.add(light);
+    scope.add(light);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
       map: haloTexture,
       color: 0xffc16b,
@@ -898,12 +937,19 @@ export function createTown(materials, textures) {
     halo.position.set(x, y, z);
     halo.scale.setScalar(0.25);
     halo.renderOrder = 3;
-    group.add(halo);
+    scope.add(halo);
     lampLights.push({ light, halo, baseIntensity: light.intensity, baseOpacity: 0.46, phase: index * 2.1 + 0.4 });
   });
 
   const boats = createBoats(materials);
-  group.add(boats.group);
+  const boatIds = ['boat-left', 'boat-inner'];
+  boats.entries.forEach(({ group: boatGroup, wake }, index) => {
+    const scope = inspectScope(group, boatIds[index]);
+    scope.position.copy(boats.group.position);
+    // Reparent the live nodes; the shared geometry and the update closure stay
+    // exactly the same, only the parent group changes.
+    scope.add(boatGroup, wake);
+  });
 
   function update(time) {
     boats.update(time);

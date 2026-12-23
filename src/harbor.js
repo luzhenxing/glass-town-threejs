@@ -1,11 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createTextures } from './harbor/textures.js';
-import { createMaterials } from './harbor/materials.js';
-import { createLandscape, PEAK } from './harbor/landscape.js';
-import { createTown } from './harbor/town.js';
-import { BASE_TOP, createCabinet } from './harbor/cabinet.js';
+import { createHarborExhibit } from './harbor/exhibit.js';
+import { PEAK } from './harbor/landscape.js';
+import { BASE_TOP } from './harbor/cabinet.js';
 
 export const VIEW_DEFINITIONS = {
   overview: {
@@ -118,28 +116,14 @@ export function createHarbor(canvas, hooks = {}) {
   frontFill.name = '正面柔和补光';
   scene.add(frontFill);
 
-  const textures = createTextures();
-  const materials = createMaterials(textures);
-  const cabinet = createCabinet(materials, textures);
-  scene.add(cabinet.group);
-
-  // The miniature root sits on top of the walnut base. Everything inside the
-  // vitrine (water at y=0.23 local) shares this shifted origin.
-  const miniature = new THREE.Group();
-  miniature.name = 'harbor-miniature';
-  miniature.position.y = BASE_TOP;
-  scene.add(miniature);
-  const landscape = createLandscape(materials, textures);
-  miniature.add(landscape.group);
-  const town = createTown(materials, textures);
-  miniature.add(town.group);
-
-  // Give the larger floor textures crisper grazing-angle detail.
-  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  [textures.table, textures.walnut, textures.stone, textures.slate].forEach((texture) => {
-    texture.anisotropy = anisotropy;
-    texture.needsUpdate = true;
+  // The harbour cabinet, island and town are assembled by the shared exhibit
+  // factory. The atelier calls the same factory, so there is just one set of
+  // builders, materials and geometries behind both pages.
+  const exhibit = createHarborExhibit({
+    includeCabinet: true,
+    anisotropy: renderer.capabilities.getMaxAnisotropy(),
   });
+  scene.add(exhibit.root);
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -361,9 +345,7 @@ export function createHarbor(canvas, hooks = {}) {
     elapsed += delta;
     const time = elapsed;
 
-    landscape.update(time);
-    town.update(time);
-    cabinet.glintMaterial.opacity = 0.55 + 0.045 * Math.sin(time * 0.55);
+    exhibit.update(time);
 
     if (state.transitioning) {
       const tr = state.transitioning;
@@ -427,6 +409,8 @@ export function createHarbor(canvas, hooks = {}) {
     scene,
     camera,
     controls,
+    exhibit,
+    items: exhibit.items,
     state,
     views: VIEW_DEFINITIONS,
     lighthousePosition: new THREE.Vector3(PEAK.x, BASE_TOP + 2.5, PEAK.z),

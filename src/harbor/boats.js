@@ -407,5 +407,11 @@ export function createBoats(materials) {
     });
   }
 
-  return { group, update };
+  // The atelier re-parents these two live pairs into its own named scopes;
+  // exporting references (not copies) keeps the animation closure intact.
+  return {
+    group,
+    update,
+    entries: boats.map(({ group: boatGroup, wake, config }) => ({ group: boatGroup, wake, config })),
+  };
 }
