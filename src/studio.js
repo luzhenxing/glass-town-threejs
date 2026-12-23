@@ -10,9 +10,9 @@ import {
 import { createHarborExhibit } from './harbor/exhibit.js';
 
 const BACKGROUNDS = {
-  paper: { label: '素纸', color: '#ece7de', tone: 'light' },
-  mist: { label: '雾灰', color: '#d5dcd8', tone: 'light' },
-  ink: { label: '墨青', color: '#1e2b2c', tone: 'dark' },
+  paper: { label: '暖沙', color: '#ece7de', tone: 'light' },
+  mist: { label: '海雾', color: '#d5dcd8', tone: 'light' },
+  ink: { label: '夜港', color: '#1e2b2c', tone: 'dark' },
 };
 
 const CATEGORY_VIEWS = {
@@ -43,6 +43,7 @@ const VIEWING_EXPOSURE = {
 const PADDING = 1.16;
 const MOTION_QUERY = window.matchMedia('(prefers-reduced-motion: reduce)');
 const numberFormat = new Intl.NumberFormat('zh-CN');
+const pad2 = (value) => String(value).padStart(2, '0');
 
 const $ = (id) => document.getElementById(id);
 
@@ -61,21 +62,24 @@ const emptyState = $('empty-state');
 const emptyReset = $('empty-reset');
 const resultCount = $('result-count');
 const specimenCard = document.querySelector('.specimen-card');
-const specimenIndex = $('specimen-index');
 const specimenCategory = $('specimen-category');
 const specimenName = $('specimen-name');
 const specimenNote = $('specimen-note');
 const specimenStats = $('specimen-stats');
 const specimenId = $('specimen-id');
-const crumbCategory = $('crumb-category');
-const crumbName = $('crumb-name');
+const specimenScope = $('specimen-scope');
+const glowHint = $('glow-hint');
+const glowHintAction = $('glow-hint-action');
 const dockIndex = $('dock-index');
+const dockTotal = $('dock-total');
+const dockPosition = $('dock-position');
 const prevButton = $('prev-item');
 const nextButton = $('next-item');
 const autoRotateButton = $('auto-rotate');
 const resetButton = $('reset-view');
 const backgroundButtons = Array.from(document.querySelectorAll('.swatch-button'));
 const backgroundName = $('bg-name');
+const skipCanvas = $('skip-canvas');
 const loadingOverlay = $('loading-overlay');
 const errorPanel = $('viewport-error');
 const errorDetail = $('viewport-error-detail');
@@ -89,6 +93,7 @@ const state = {
   background: 'paper',
   userPickedBackground: false,
   autoRotate: false,
+  filterApplied: false,
 };
 
 // Filled by createUi().
@@ -114,6 +119,7 @@ let fillTarget;
 let rimTarget;
 let currentItem = null;
 let viewTween = null;
+let addressReady = false;
 
 function boot() {
   try {
@@ -121,11 +127,9 @@ function boot() {
     buildUi();
     bindEvents();
     resizeViewport();
-
-    const requestedId = new URLSearchParams(window.location.search).get('item');
-    const initialId = exhibit.itemsById.has(requestedId) ? requestedId : INSPECTABLES[0].id;
-    selectItem(initialId, { animate: false, scroll: false, updateUrl: false });
-    applyFilter({ initial: true });
+    applyLocationState({ initial: true });
+    addressReady = true;
+    updateAddress('replace');
     renderer.setAnimationLoop(renderFrame);
 
     // Let the browser paint the first rendered frame before lifting the veil.
@@ -241,6 +245,7 @@ function setBackground(key, { manual = false } = {}) {
     button.setAttribute('aria-pressed', String(button.dataset.bg === key));
   });
   if (themeMeta) themeMeta.setAttribute('content', chosen.color);
+  updateSpecimenHints();
 }
 
 function chooseAutomaticBackground(itemId) {
@@ -388,7 +393,7 @@ function measure(object) {
   return { meshes, triangles };
 }
 
-function selectItem(id, { animate = true, scroll = true, updateUrl = true, direction = null } = {}) {
+function selectItem(id, { animate = true, scroll = true, address = 'push', direction = null } = {}) {
   const item = exhibit.itemsById.get(id);
   if (!item) return;
 
@@ -401,26 +406,24 @@ function selectItem(id, { animate = true, scroll = true, updateUrl = true, direc
     chooseAutomaticBackground(id);
 
     const category = getInspectCategory(item.category);
-    const index = INSPECTABLES.findIndex((entry) => entry.id === item.id);
-    specimenIndex.textContent = String(index + 1).padStart(2, '0');
     specimenCategory.textContent = category.label;
     specimenName.textContent = item.name;
     specimenNote.textContent = item.note;
     specimenId.textContent = item.id;
-    crumbCategory.textContent = category.label;
-    crumbName.textContent = item.name;
-    dockIndex.textContent = String(index + 1).padStart(2, '0');
 
     const stats = measure(item.object);
-    specimenStats.textContent = `${stats.meshes} 个网格 · ${numberFormat.format(stats.triangles)} 个三角面`;
-    document.title = `${item.name} · 物件管理台`;
+    specimenStats.textContent = `${numberFormat.format(stats.meshes)} 个网格 · ${numberFormat.format(stats.triangles)} 个三角面`;
+    document.title = `${item.name} · 玻璃小镇工坊`;
 
     activeRow = rowById.get(id) || null;
     for (const row of rows) {
-      row.button.setAttribute('aria-current', String(row.meta.id === id));
+      const selected = row.meta.id === id;
+      row.button.setAttribute('aria-current', String(selected));
+      row.button.tabIndex = selected ? 0 : -1;
     }
     if (scroll) scrollRowIntoView(activeRow, 'smooth');
-    if (updateUrl) updateAddress(id);
+    updateSpecimenHints();
+    if (address && address !== false) updateAddress(address === true ? 'replace' : address);
   }
 
   fitItem(item, { animate, direction });
@@ -432,7 +435,7 @@ function resetView() {
   fitItem(currentItem, { animate: true });
 }
 
-function stepItem(delta) {
+function stepItem(delta, { focus = false } = {}) {
   const list = state.visibleIds;
   if (list.length < 2) return;
   const currentIndex = list.indexOf(state.selectedId);
@@ -440,25 +443,106 @@ function stepItem(delta) {
     ? 0
     : (currentIndex + delta + list.length) % list.length;
   selectItem(list[nextIndex], { animate: true, scroll: true });
+  if (focus) focusItem(state.selectedId);
+}
+
+function focusItem(id) {
+  const row = rowById.get(id);
+  if (!row || row.el.hidden) return;
+  for (const entry of rows) entry.button.tabIndex = entry === row ? 0 : -1;
+  activeRow = row;
+  row.button.focus({ preventScroll: true });
 }
 
 function updateNavigation() {
-  const index = state.visibleIds.indexOf(state.selectedId);
-  const canStep = state.visibleIds.length > 1 && index !== -1;
+  const list = state.visibleIds;
+  const index = list.indexOf(state.selectedId);
+  const canStep = list.length > 1 && index !== -1;
   prevButton.disabled = !canStep;
   nextButton.disabled = !canStep;
-  if (!canStep) return;
-  const prev = state.visibleIds[(index - 1 + state.visibleIds.length) % state.visibleIds.length];
-  const next = state.visibleIds[(index + 1) % state.visibleIds.length];
+
+  if (index === -1) {
+    dockIndex.textContent = '—';
+    dockTotal.textContent = '';
+    dockPosition.setAttribute('aria-label', '当前物件不在筛选结果中');
+  } else {
+    dockIndex.textContent = pad2(index + 1);
+    dockTotal.textContent = `/ ${pad2(list.length)}`;
+    dockPosition.setAttribute('aria-label', `当前结果第 ${index + 1} 件，共 ${list.length} 件`);
+  }
+
+  if (!canStep) {
+    prevButton.title = '上一个物件（← / ↑）';
+    nextButton.title = '下一个物件（→ / ↓）';
+    return;
+  }
+  const prev = list[(index - 1 + list.length) % list.length];
+  const next = list[(index + 1) % list.length];
   prevButton.title = `上一个：${getInspectable(prev)?.name || ''}（← / ↑）`;
   nextButton.title = `下一个：${getInspectable(next)?.name || ''}（→ / ↓）`;
 }
 
-function updateAddress(id) {
-  const url = new URL(window.location.href);
-  if (id === INSPECTABLES[0].id) url.searchParams.delete('item');
-  else url.searchParams.set('item', id);
-  window.history.replaceState(null, '', url);
+function readAddressState() {
+  const params = new URLSearchParams(window.location.search);
+  const bg = params.get('bg');
+  const category = params.get('category');
+  return {
+    itemId: params.get('item'),
+    query: params.get('q') || '',
+    category: category && chipButtons.has(category) ? category : 'all',
+    background: bg && BACKGROUNDS[bg] ? bg : null,
+  };
+}
+
+function updateAddress(mode = 'replace') {
+  if (!addressReady) return;
+  const params = new URLSearchParams();
+  if (state.selectedId && state.selectedId !== INSPECTABLES[0].id) params.set('item', state.selectedId);
+  const query = state.query.trim();
+  if (query) params.set('q', query);
+  if (state.category !== 'all') params.set('category', state.category);
+  if (state.userPickedBackground) params.set('bg', state.background);
+
+  const search = params.toString();
+  const next = `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (next === current) return;
+  if (mode === 'push') window.history.pushState({ atelier: true }, '', next);
+  else window.history.replaceState({ atelier: true }, '', next);
+}
+
+function applyLocationState({ initial = false } = {}) {
+  const locationState = readAddressState();
+  state.query = locationState.query;
+  searchInput.value = locationState.query;
+  syncSearchValue();
+
+  state.category = locationState.category;
+  chipButtons.forEach((button, id) => {
+    button.setAttribute('aria-pressed', String(id === locationState.category));
+  });
+
+  if (locationState.background) {
+    setBackground(locationState.background, { manual: true });
+  } else {
+    state.userPickedBackground = false;
+    chooseAutomaticBackground(locationState.itemId || INSPECTABLES[0].id);
+  }
+
+  const wantedId = locationState.itemId && exhibit.itemsById.has(locationState.itemId)
+    ? locationState.itemId
+    : (initial ? INSPECTABLES[0].id : (state.selectedId || INSPECTABLES[0].id));
+  selectItem(wantedId, { animate: false, scroll: false, address: false });
+  applyFilter({ initial: true, address: false });
+}
+
+function updateSpecimenHints() {
+  const noResults = state.filterApplied && state.visibleIds.length === 0;
+  specimenScope.hidden = !noResults;
+  if (noResults) specimenScope.textContent = '当前筛选无匹配，展台仍保留刚才查看的物件。';
+
+  const faintGlow = currentItem?.id === 'water-reflections' && state.background !== 'ink';
+  glowHint.hidden = !faintGlow;
 }
 
 function setAutoRotate(enabled) {
@@ -503,9 +587,7 @@ function buildUi() {
     const heading = document.createElement('li');
     heading.className = 'list-group';
     heading.dataset.category = category.id;
-    const mark = document.createElement('span');
-    mark.className = 'list-group-mark';
-    mark.textContent = category.mark;
+    heading.title = category.caption;
     const label = document.createElement('span');
     label.textContent = category.label;
     const rule = document.createElement('span');
@@ -513,7 +595,7 @@ function buildUi() {
     const count = document.createElement('span');
     count.className = 'list-group-count';
     count.textContent = String(items.length).padStart(2, '0');
-    heading.append(mark, label, rule, count);
+    heading.append(label, rule, count);
     itemList.append(heading);
     groupElements.push(heading);
 
@@ -527,11 +609,12 @@ function buildUi() {
       button.className = 'item-button';
       button.dataset.id = item.id;
       button.setAttribute('aria-current', 'false');
+      button.tabIndex = -1;
       button.setAttribute('aria-label', `${item.name}，${category.label}`);
 
       const number = document.createElement('span');
       number.className = 'item-no';
-      number.textContent = String(index + 1).padStart(2, '0');
+      number.textContent = pad2(index + 1);
       const name = document.createElement('span');
       name.className = 'item-name';
       name.textContent = item.name;
@@ -548,6 +631,7 @@ function buildUi() {
       const entry = {
         el: row,
         button,
+        numberEl: number,
         meta: item,
         category: category.id,
         searchText: `${item.name} ${item.note} ${category.label} ${item.id}`.toLowerCase(),
@@ -557,7 +641,10 @@ function buildUi() {
     }
   }
 
-  emptyReset.addEventListener('click', clearFilters);
+  emptyReset.addEventListener('click', () => {
+    clearFilters();
+    focusItem(state.selectedId);
+  });
   searchClear.addEventListener('click', () => {
     searchInput.value = '';
     state.query = '';
@@ -594,8 +681,21 @@ function bindEvents() {
   resetButton.addEventListener('click', resetView);
   autoRotateButton.addEventListener('click', toggleAutoRotate);
   backgroundButtons.forEach((button) => {
-    button.addEventListener('click', () => setBackground(button.dataset.bg, { manual: true }));
+    button.addEventListener('click', () => {
+      setBackground(button.dataset.bg, { manual: true });
+      updateAddress('replace');
+    });
   });
+  glowHintAction.addEventListener('click', () => {
+    setBackground('ink', { manual: true });
+    updateAddress('replace');
+    backgroundButtons.find((button) => button.dataset.bg === 'ink')?.focus({ preventScroll: true });
+  });
+  skipCanvas.addEventListener('click', (event) => {
+    event.preventDefault();
+    canvas.focus();
+  });
+  window.addEventListener('popstate', () => applyLocationState());
 
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -603,6 +703,7 @@ function bindEvents() {
     const tag = focused?.tagName;
     const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || Boolean(focused?.isContentEditable);
     if (isTyping) return;
+    const focusInList = Boolean(focused && itemList.contains(focused));
 
     if (event.key === '/') {
       event.preventDefault();
@@ -615,12 +716,12 @@ function bindEvents() {
       case 'ArrowLeft':
       case 'ArrowUp':
         event.preventDefault();
-        stepItem(-1);
+        stepItem(-1, { focus: focusInList });
         break;
       case 'ArrowRight':
       case 'ArrowDown':
         event.preventDefault();
-        stepItem(1);
+        stepItem(1, { focus: focusInList });
         break;
       case 'r':
       case 'R':
@@ -628,7 +729,7 @@ function bindEvents() {
         break;
       case ' ':
       case 'Spacebar':
-        if (!onInteractive) {
+        if (!onInteractive && !focusInList) {
           event.preventDefault();
           toggleAutoRotate();
         }
@@ -663,7 +764,7 @@ function setCategory(categoryId) {
   chipButtons.forEach((button, id) => {
     button.setAttribute('aria-pressed', String(id === categoryId));
   });
-  applyFilter();
+  applyFilter({ address: 'push' });
   itemScroll.scrollTo({ left: 0, top: 0 });
 }
 
@@ -673,20 +774,23 @@ function clearFilters() {
   searchInput.value = '';
   chipButtons.forEach((button, id) => button.setAttribute('aria-pressed', String(id === 'all')));
   syncSearchValue();
-  applyFilter();
+  applyFilter({ address: 'replace' });
 }
 
-function applyFilter({ initial = false } = {}) {
+function applyFilter({ initial = false, address = 'replace' } = {}) {
   const query = state.query.trim().toLowerCase();
   const category = state.category;
   const shownByCategory = new Map();
   const visibleIds = [];
+  let visibleNumber = 0;
 
   for (const row of rows) {
     const visible = (category === 'all' || row.category === category)
       && (!query || row.searchText.includes(query));
     row.el.hidden = !visible;
     if (visible) {
+      visibleNumber += 1;
+      row.numberEl.textContent = pad2(visibleNumber);
       visibleIds.push(row.meta.id);
       shownByCategory.set(row.category, (shownByCategory.get(row.category) || 0) + 1);
     }
@@ -695,6 +799,7 @@ function applyFilter({ initial = false } = {}) {
     heading.hidden = !shownByCategory.has(heading.dataset.category);
   }
   state.visibleIds = visibleIds;
+  state.filterApplied = true;
 
   const filtered = Boolean(query) || category !== 'all';
   const hasResults = visibleIds.length > 0;
@@ -706,9 +811,11 @@ function applyFilter({ initial = false } = {}) {
 
   if (hasResults && !visibleIds.includes(state.selectedId)) {
     // While filtering, bring the first match straight onto the clean stage.
-    selectItem(visibleIds[0], { animate: false, scroll: false });
+    selectItem(visibleIds[0], { animate: false, scroll: false, address: false });
   }
   updateNavigation();
+  updateSpecimenHints();
+  if (address && address !== false) updateAddress(address === true ? 'replace' : address);
 
   if (!initial && hasResults && state.selectedId && activeRow) {
     // Let the list change layout before centering the active row.
@@ -719,17 +826,12 @@ function applyFilter({ initial = false } = {}) {
 function scrollRowIntoView(row, behavior = 'smooth') {
   const element = row?.el || row;
   if (!element || typeof element.getBoundingClientRect !== 'function') return;
+  if (window.matchMedia('(max-width: 960px)').matches) return;
   const actualBehavior = MOTION_QUERY.matches ? 'auto' : behavior;
   const viewRect = itemScroll.getBoundingClientRect();
   const rowRect = element.getBoundingClientRect();
-  const horizontal = window.matchMedia('(max-width: 960px)').matches;
-  if (horizontal) {
-    const delta = rowRect.left - viewRect.left - (itemScroll.clientWidth - rowRect.width) / 2;
-    itemScroll.scrollBy({ left: delta, behavior: actualBehavior });
-  } else {
-    const delta = rowRect.top - viewRect.top - (itemScroll.clientHeight - rowRect.height) / 2;
-    itemScroll.scrollBy({ top: delta, behavior: actualBehavior });
-  }
+  const delta = rowRect.top - viewRect.top - (itemScroll.clientHeight - rowRect.height) / 2;
+  itemScroll.scrollBy({ top: delta, behavior: actualBehavior });
 }
 
 function showFatal(error) {
@@ -755,7 +857,10 @@ window.__atelier = {
   get parking() { return parking; },
   items: () => exhibit?.items || [],
   select: (id) => selectItem(id, { animate: false }),
-  setBackground: (key) => setBackground(key, { manual: true }),
+  setBackground: (key) => {
+    setBackground(key, { manual: true });
+    updateAddress('replace');
+  },
   resetView,
   measure,
   projectedBounds: () => {
