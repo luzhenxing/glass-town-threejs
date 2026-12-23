@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d151d" />
+    <meta
+      name="description"
+      content="一座用 Three.js 实时渲染的北欧玻璃港口小镇。拖拽旋转、滚轮缩放，从不同角度观看灯塔、木屋、栈桥与渔船。"
+    />
+    <title>玻璃小镇 · Nordic Harbor</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <main class="app" id="app">
+      <div
+        class="stage"
+        id="stage"
+        role="region"
+        aria-label="可旋转的北欧玻璃港口三维模型"
+      ></div>
+
+      <div class="atmosphere" aria-hidden="true"></div>
+
+      <header class="masthead">
+        <a class="brand" href="./" aria-label="Nordic Harbor 玻璃小镇首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <circle cx="20" cy="20" r="18.5" stroke="currentColor" stroke-opacity=".4" />
+              <path d="M20 6.5 22.2 15l5.1-3.1-3.1 5.1L32.5 20l-8.3 2.2 3.1 5.1-5.1-3.1L20 32.5l-2.2-8.3-5.1 3.1 3.1-5.1L7.5 20l8.3-2.2-3.1-5.1 5.1 3.1L20 6.5Z" fill="currentColor" />
+              <circle cx="20" cy="20" r="3.2" fill="#17232e" />
+            </svg>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">Nordic Harbor</span>
+            <span class="brand-sub">玻璃港口 · 微缩景观</span>
+          </span>
+        </a>
+
+        <div class="edition" aria-label="实时三维展品">
+          <span class="edition-dot" aria-hidden="true"></span>
+          <span>实时三维展品</span>
+          <span class="edition-rule" aria-hidden="true"></span>
+          <span class="edition-no">No. 01</span>
+        </div>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <p class="intro-kicker">A harbor kept in glass</p>
+        <h1 id="page-title">玻璃小镇</h1>
+        <p class="intro-copy">
+          红屋、栈桥与一盏不熄的灯塔，<br />
+          被收进一方透明的北方海港。
+        </p>
+      </section>
+
+      <p class="gesture-hint" id="gesture-hint">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="7" y="3.5" width="10" height="17" rx="5" stroke="currentColor" stroke-width="1.4" />
+          <path d="M12 6.5v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <span>拖拽旋转</span>
+        <i aria-hidden="true"></i>
+        <span>滚轮 / 双指缩放</span>
+      </p>
+
+      <div class="side-caption" aria-hidden="true">
+        Scandinavian coast · scale 1 : 220
+        <span></span>
+        Lighthouse study
+      </div>
+
+      <section class="control-dock" aria-label="镜头与缩放控制">
+        <div class="view-presets" role="group" aria-label="镜头视角">
+          <button class="preset is-active" type="button" data-view="overview" aria-pressed="true">
+            全景
+          </button>
+          <button class="preset" type="button" data-view="lighthouse" aria-pressed="false">
+            灯塔
+          </button>
+          <button class="preset" type="button" data-view="harbor" aria-pressed="false">
+            码头
+          </button>
+          <button class="preset" type="button" data-view="houses" aria-pressed="false">
+            屋群
+          </button>
+        </div>
+
+        <span class="dock-divider" aria-hidden="true"></span>
+
+        <div class="view-actions" role="group" aria-label="缩放与镜头选项">
+          <button class="icon-button" id="zoom-in" type="button" aria-label="拉近镜头" title="拉近镜头（+）">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button class="icon-button" id="zoom-out" type="button" aria-label="拉远镜头" title="拉远镜头（−）">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 12h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button
+            class="icon-button"
+            id="auto-rotate"
+            type="button"
+            aria-label="自动旋转"
+            aria-pressed="false"
+            title="自动旋转（A）"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M19.5 9.5A8 8 0 1 0 20 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              <path d="m16.4 4.3 3.4 5-5.7.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button class="icon-button" id="reset-view" type="button" aria-label="重置视角" title="重置视角（0）">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4.8 12a7.2 7.2 0 1 0 2.2-5.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              <path d="M4.8 5.2v4.2h4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <div class="loader" id="loader" role="status" aria-live="polite">
+        <div class="loader-inner">
+          <span class="loader-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <circle cx="24" cy="24" r="22" stroke="currentColor" stroke-opacity=".28" />
+              <path d="M24 8 26.7 18.2l6-3.7-3.7 6L39.2 24l-10.2 2.7 3.7 6-6-3.7L24 39.2l-2.7-10.2-6 3.7 3.7-6L8.8 24l10.2-2.7-3.7-6 6 3.7L24 8Z" fill="currentColor" />
+              <circle cx="24" cy="24" r="3.8" fill="#111a22" />
+            </svg>
+          </span>
+          <p class="loader-title">Nordic Harbor</p>
+          <p class="loader-text" id="loader-text">正在打开展柜…</p>
+          <span class="loader-line" aria-hidden="true"><i></i></span>
+        </div>
+      </div>
+
+      <div class="webgl-error" id="webgl-error" role="alert" hidden>
+        <div>
+          <p class="webgl-error-title">无法显示三维展柜</p>
+          <p class="webgl-error-copy">
+            当前浏览器未能启用 WebGL。请开启硬件加速，或换用最新版 Chrome、Edge、Firefox 后重试。
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <noscript>
+      <div class="noscript-note">需要启用 JavaScript 才能进入这座三维玻璃小镇。</div>
+    </noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
