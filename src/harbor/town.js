@@ -702,9 +702,9 @@ function buildLighthouse(batch, materials, rng, group, haloTexture) {
   const doorAngle = 0.78;
 
   batch.withTransform({ position: [PEAK.x, 0, PEAK.z] }, () => {
-    // Octagonal stone footing.
-    batch.add(new THREE.CylinderGeometry(0.27, 0.305, 0.13, 8), materials.foundation, { position: [0, baseY + 0.03, 0], rotation: [0, Math.PI / 8, 0] });
-    batch.add(new THREE.CylinderGeometry(0.232, 0.248, 0.036, 24), materials.stoneMid, { position: [0, towerBase + 0.026, 0] });
+    // Heavy octagonal footing beds the tower into the flat summit terrace.
+    batch.add(new THREE.CylinderGeometry(0.288, 0.33, 0.16, 8), materials.foundation, { position: [0, baseY + 0.02, 0], rotation: [0, Math.PI / 8, 0] });
+    batch.add(new THREE.CylinderGeometry(0.242, 0.258, 0.034, 24), materials.stoneMid, { position: [0, towerBase + 0.028, 0] });
 
     // Alternating painted bands, tapering as they climb.
     const bands = [
@@ -747,11 +747,11 @@ function buildLighthouse(batch, materials, rng, group, haloTexture) {
       batch.add(box(0.09, 0.044, 0.03), materials.doorWood, { position: [0, 0.0625, 0.024], rotation: [0, 0, 0] });
     });
 
-    // Two worn stone steps down from the door.
+    // Two worn stone treads down from the door onto the grassy crown.
     for (let i = 0; i < 2; i += 1) {
-      const r = 0.238 + i * 0.052;
+      const r = 0.253 + i * 0.048;
       batch.add(box(0.13, 0.04, 0.07), i === 0 ? materials.stoneLight : materials.stoneMid, {
-        position: [Math.sin(doorAngle) * r, towerBase - 0.022 - i * 0.035, Math.cos(doorAngle) * r],
+        position: [Math.sin(doorAngle) * r, towerBase - 0.018 - i * 0.034, Math.cos(doorAngle) * r],
         rotation: [0, doorAngle, 0],
       });
     }

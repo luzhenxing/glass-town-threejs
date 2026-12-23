@@ -504,38 +504,48 @@ export function createMaterials(textures) {
 
     pebbleDark: flag(
       standard({
-        name: 'wet pebble charcoal',
-        color: 0x314b54,
-        roughness: 0.36,
+        name: 'submerged charcoal slate',
+        color: 0x24383f,
+        roughness: 0.52,
+        metalness: 0.07,
+        flatShading: true,
+        envMapIntensity: 0.7,
       }),
-      { label: '水下深色卵石' },
+      { label: '水下深色碎岩' },
     ),
 
     pebbleTeal: flag(
       standard({
-        name: 'wet pebble teal',
-        color: 0x3f7d7b,
-        roughness: 0.34,
+        name: 'submerged teal slate',
+        color: 0x315b5f,
+        roughness: 0.5,
+        metalness: 0.06,
+        flatShading: true,
+        envMapIntensity: 0.7,
       }),
-      { label: '水下青绿卵石' },
+      { label: '水下青灰碎岩' },
     ),
 
     pebbleGreen: flag(
       standard({
-        name: 'wet pebble moss',
-        color: 0x5b8065,
-        roughness: 0.38,
+        name: 'submerged lichen slate',
+        color: 0x4d6657,
+        roughness: 0.56,
+        flatShading: true,
+        envMapIntensity: 0.65,
       }),
-      { label: '水下苔绿卵石' },
+      { label: '水下苔灰碎岩' },
     ),
 
     pebbleSand: flag(
       standard({
-        name: 'wet pebble sand',
-        color: 0x8e8e76,
-        roughness: 0.4,
+        name: 'submerged pale grit',
+        color: 0x6f7367,
+        roughness: 0.58,
+        flatShading: true,
+        envMapIntensity: 0.65,
       }),
-      { label: '水下浅色卵石' },
+      { label: '水下浅灰碎屑' },
     ),
 
     boatRed: flag(

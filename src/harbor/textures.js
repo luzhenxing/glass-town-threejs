@@ -226,6 +226,99 @@ function makeStoneTexture() {
   return finishTexture(canvas, { repeat: true });
 }
 
+function makeSoilTexture() {
+  const { canvas, ctx } = canvasOf(512, 512);
+  const rng = makeRng(7291);
+  // Damp loam: warm brown rather than black so the exposed bank reads as
+  // packed earth in the same light as the pale rock cap above it.
+  ctx.fillStyle = '#5b4b40';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 150; i += 1) {
+    const x = rng.range(-40, 552);
+    const y = rng.range(-40, 552);
+    const radius = rng.range(16, 64);
+    const rgb = rng() < 0.52 ? '36, 29, 24' : '145, 125, 104';
+    const patch = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    patch.addColorStop(0, `rgba(${rgb}, ${rng.range(0.08, 0.22)})`);
+    patch.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = patch;
+    ctx.beginPath();
+    ctx.ellipse(x, y, radius, radius * rng.range(0.45, 0.85), rng.range(0, Math.PI), 0, TAU);
+    ctx.fill();
+  }
+
+  // Compressed strata, broken into short wavy seams instead of straight rules.
+  for (let i = 0; i < 22; i += 1) {
+    const y0 = rng.range(0, 512);
+    const drift = rng.range(0.012, 0.028);
+    ctx.beginPath();
+    for (let x = -8; x <= 520; x += 16) {
+      const y = y0 + Math.sin(x * drift + i * 0.8) * rng.range(5, 10) + rng.range(-3, 3);
+      if (x === -8) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = rng() < 0.55
+      ? `rgba(31, 25, 21, ${rng.range(0.10, 0.22)})`
+      : `rgba(158, 136, 112, ${rng.range(0.07, 0.17)})`;
+    ctx.lineWidth = rng.range(1.2, 4.5);
+    ctx.stroke();
+  }
+
+  // Small clods and grit; irregular little chips keep it from looking pebbly.
+  for (let i = 0; i < 780; i += 1) {
+    const x = rng.range(0, 512);
+    const y = rng.range(0, 512);
+    const radius = rng.range(0.8, 4.6);
+    const kind = rng();
+    ctx.fillStyle = kind < 0.42
+      ? `rgba(37, 30, 25, ${rng.range(0.20, 0.46)})`
+      : kind < 0.78
+        ? `rgba(132, 111, 90, ${rng.range(0.16, 0.38)})`
+        : `rgba(188, 172, 148, ${rng.range(0.20, 0.44)})`;
+    const sides = 5 + Math.floor(rng() * 3);
+    ctx.beginPath();
+    for (let j = 0; j < sides; j += 1) {
+      const angle = (j / sides) * TAU;
+      const r = radius * rng.range(0.62, 1.15);
+      const px = x + Math.cos(angle) * r * 1.2;
+      const py = y + Math.sin(angle) * r * 0.82;
+      if (j === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  for (let i = 0; i < 2200; i += 1) {
+    const light = rng() < 0.42;
+    ctx.fillStyle = light
+      ? `rgba(203, 184, 158, ${rng.range(0.08, 0.28)})`
+      : `rgba(24, 19, 16, ${rng.range(0.1, 0.32)})`;
+    const size = rng.range(0.6, 2.2);
+    ctx.fillRect(rng.range(0, 512), rng.range(0, 512), size, size * rng.range(0.6, 1.4));
+  }
+
+  // Fine root hairs add a little organic character to the cut face.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 46; i += 1) {
+    let x = rng.range(0, 512);
+    let y = rng.range(0, 512);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let j = 0; j < 3; j += 1) {
+      x += rng.range(-16, 16);
+      y += rng.range(8, 24);
+      ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = `rgba(28, 21, 17, ${rng.range(0.14, 0.28)})`;
+    ctx.lineWidth = rng.range(0.6, 1.3);
+    ctx.stroke();
+  }
+
+  return finishTexture(canvas, { repeat: true });
+}
+
 function makeTableTexture() {
   const { canvas, ctx } = canvasOf(512, 512);
   const rng = makeRng(552);
@@ -250,57 +343,6 @@ function makeTableTexture() {
     ctx.fillRect(rng.range(0, 512), rng.range(0, 512), rng.range(0.5, 1.6), rng.range(0.5, 1.6));
   }
   return finishTexture(canvas, { repeat: true });
-}
-
-function makeWaterNormalTexture() {
-  const size = 256;
-  const rng = makeRng(808);
-  const waves = [];
-  for (let i = 0; i < 26; i += 1) {
-    const kx = Math.round(rng.range(-4, 4));
-    const ky = Math.max(1, Math.round(rng.range(1, 5)));
-    const k = Math.hypot(kx, ky);
-    waves.push({
-      kx,
-      ky,
-      phase: rng.range(0, TAU),
-      amp: rng.range(0.3, 1.0) / Math.pow(k, 1.4),
-    });
-  }
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const u = x / size;
-      const v = y / size;
-      let dx = 0;
-      let dy = 0;
-      for (const wave of waves) {
-        const theta = TAU * (wave.kx * u + wave.ky * v) + wave.phase;
-        const c = Math.cos(theta) * wave.amp;
-        dx += c * wave.kx;
-        dy += c * wave.ky;
-      }
-      const nx = -dx * 0.62;
-      const ny = -dy * 0.62;
-      const nz = 1;
-      const length = Math.hypot(nx, ny, nz);
-      const index = (y * size + x) * 4;
-      data[index] = Math.round(((nx / length) * 0.5 + 0.5) * 255);
-      data[index + 1] = Math.round(((ny / length) * 0.5 + 0.5) * 255);
-      data[index + 2] = Math.round(((nz / length) * 0.5 + 0.5) * 255);
-      data[index + 3] = 255;
-    }
-  }
-  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(3.25, 3.25);
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.needsUpdate = true;
-  return texture;
 }
 
 function makeSoftShadowTexture() {
@@ -406,8 +448,8 @@ export function createTextures() {
     clapboard: makeClapboardTexture(),
     slate: makeSlateTexture(),
     stone: makeStoneTexture(),
+    soil: makeSoilTexture(),
     table: makeTableTexture(),
-    waterNormal: makeWaterNormalTexture(),
     softShadow: makeSoftShadowTexture(),
     plaque: makePlaqueTexture(),
     reflection: makeReflectionTexture(),
