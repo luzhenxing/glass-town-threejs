@@ -11,7 +11,22 @@ export const GLASS_TOP = BASE_TOP + 2.94;
 export const GLASS_CENTER_Y = (GLASS_BOTTOM + GLASS_TOP) / 2;
 
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const rivet = new THREE.SphereGeometry(1, 10, 6);
+const rounded = (w, h, d, radius, segments = 1) => new RoundedBoxGeometry(w, h, d, segments, radius);
+// Rivet domes are only a few pixels across; an eight-sided dome keeps the
+// silhouette while saving room in the triangle budget for the new frame work.
+const rivet = new THREE.SphereGeometry(1, 8, 4);
+
+// Slim walnut mouldings should show grain at the same scale as the broad body
+// board instead of squeezing a whole texture height into a 3 cm face.
+function walnutStripUv(geometry, height) {
+  const span = Math.min(1, height / 0.4);
+  const uv = geometry.attributes.uv;
+  for (let i = 1; i < uv.array.length; i += 2) {
+    uv.array[i] = 0.47 + (uv.array[i] - 0.5) * span;
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
 
 function makeGlassGlintTexture() {
   const canvas = document.createElement('canvas');
@@ -70,6 +85,20 @@ function buildWoodenBase(group, materials, textures) {
   batch.add(box(0.012, 0.012, 4.726), materials.brassDark, { position: [2.36 + 0.001, 0.405, 0] });
   batch.add(box(0.012, 0.012, 4.726), materials.brassDark, { position: [-2.36 - 0.001, 0.405, 0] });
 
+  // Above the foot wraps, a slim shadow reveal and a rounded walnut astragal
+  // form a two-step plinth around the body. Their corner returns butt together
+  // behind the brass guard plates, so the joints never show.
+  for (const s of [-1, 1]) {
+    batch.add(box(4.736, 0.012, 0.012), materials.baseFoot, { position: [0, 0.116, s * 2.362] });
+    batch.add(box(0.012, 0.012, 4.712), materials.baseFoot, { position: [s * 2.362, 0.116, 0] });
+    batch.add(walnutStripUv(rounded(4.746, 0.032, 0.028, 0.012), 0.032), materials.baseWood, {
+      position: [0, 0.140, s * 2.359],
+    });
+    batch.add(walnutStripUv(rounded(0.028, 0.032, 4.690, 0.012), 0.032), materials.baseWood, {
+      position: [s * 2.359, 0.140, 0],
+    });
+  }
+
   // Wraparound brass corner brackets with raised rivets and scrolled feet.
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
@@ -99,11 +128,25 @@ function buildWoodenBase(group, materials, textures) {
       // A single bright stud at the scroll foot.
       batch.add(rivet, materials.brass, { position: [sx * (half - 0.295), 0.082, sz * (half + 0.023)], scale: [0.014, 0.014, 0.007] });
       batch.add(rivet, materials.brass, { position: [sx * (half + 0.023), 0.082, sz * (half - 0.295)], scale: [0.007, 0.014, 0.014] });
+
+      // Rounded brass shoes and collars bridge each guard to the dark foot and
+      // to the underside of the top lip, with a dome on either outer face.
+      batch.add(rounded(0.088, 0.034, 0.088, 0.012), materials.brass, { position: [sx * 2.352, 0.045, sz * 2.352] });
+      batch.add(rounded(0.088, 0.036, 0.088, 0.012), materials.brass, { position: [sx * 2.352, 0.392, sz * 2.352] });
+      for (const row of [0.045, 0.392]) {
+        batch.add(rivet, materials.brassDark, { position: [sx * 2.352, row, sz * 2.396], scale: [0.013, 0.013, 0.006] });
+        batch.add(rivet, materials.brassDark, { position: [sx * 2.396, row, sz * 2.352], scale: [0.006, 0.013, 0.013] });
+      }
     }
   }
 
   // Plaque: an engraved brass plate set in a rounded frame on the front face.
   const plaqueY = 0.225;
+  // A darkened mounting plate gives the plaque a crisp shadow outline and
+  // tucks behind the top lip instead of floating on the walnut face.
+  batch.add(new RoundedBoxGeometry(1.45, 0.386, 0.02, 2, 0.03), materials.brassDark, {
+    position: [0, plaqueY + 0.003, half + 0.011],
+  });
   batch.add(new RoundedBoxGeometry(1.39, 0.366, 0.032, 3, 0.028), materials.brass, {
     position: [0, plaqueY, half + 0.016],
   });
@@ -234,6 +277,83 @@ function buildGlass(group, materials) {
   return { glintMaterial };
 }
 
+function buildVitrineTrim(group, materials) {
+  const trim = new GeometryBatcher();
+
+  // Crown: a narrow bronze fillet sits over the cut-glass top, capped by a
+  // rounded brass rail. Corner bosses hide the butt joints and carry a low dome.
+  const crownOuter = 2.254;
+  const crownRail = 0.034;
+  const crownCenter = crownOuter - crownRail / 2;
+  const crownH = 0.018;
+  const crownY = GLASS_TOP + 0.016;
+  const filletOuter = 2.248;
+  const filletWidth = 0.04;
+  const filletCenter = filletOuter - filletWidth / 2;
+  const filletY = GLASS_TOP + 0.005;
+  for (const s of [-1, 1]) {
+    trim.add(box(2 * filletOuter, 0.012, filletWidth), materials.brassDark, { position: [0, filletY, s * filletCenter] });
+    trim.add(box(filletWidth, 0.012, 2 * filletOuter - 2 * filletWidth), materials.brassDark, {
+      position: [s * filletCenter, filletY, 0],
+    });
+    trim.add(rounded(2 * crownOuter, crownH, crownRail, 0.012), materials.brass, {
+      position: [0, crownY, s * crownCenter],
+    });
+    trim.add(rounded(crownRail, crownH, 2 * crownOuter - 2 * crownRail, 0.012), materials.brass, {
+      position: [s * crownCenter, crownY, 0],
+    });
+  }
+  const bossInset = crownOuter - 0.03;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      trim.add(rounded(0.064, 0.026, 0.064, 0.011), materials.brassDark, {
+        position: [sx * bossInset, crownY + 0.001, sz * bossInset],
+      });
+      trim.add(rivet, materials.brass, {
+        position: [sx * bossInset, crownY + 0.015, sz * bossInset],
+        scale: [0.01, 0.004, 0.01],
+      });
+    }
+  }
+
+  // Sill: a low brass glazing channel seats the glass hood on the walnut lip
+  // and covers the raw lower cut edge. Bronze corner shoes wrap the four
+  // corners and are pinned on both faces, echoing the base hardware.
+  const sillInner = GLASS_INNER + 0.002;
+  const sillOuter = 2.264;
+  const sillRail = sillOuter - sillInner;
+  const sillCenter = (sillOuter + sillInner) / 2;
+  const sillH = 0.036;
+  const sillY = BASE_TOP + sillH / 2;
+  for (const s of [-1, 1]) {
+    trim.add(rounded(2 * sillOuter, sillH, sillRail, 0.012), materials.brass, {
+      position: [0, sillY, s * sillCenter],
+    });
+    trim.add(rounded(sillRail, sillH, 2 * sillOuter - 2 * sillRail, 0.012), materials.brass, {
+      position: [s * sillCenter, sillY, 0],
+    });
+  }
+  const shoeInset = 2.224;
+  const shoeY = BASE_TOP + 0.02;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      trim.add(rounded(0.086, 0.044, 0.086, 0.014), materials.brassDark, {
+        position: [sx * shoeInset, shoeY, sz * shoeInset],
+      });
+      trim.add(rivet, materials.brass, {
+        position: [sx * shoeInset, shoeY, sz * (shoeInset + 0.043)],
+        scale: [0.012, 0.012, 0.006],
+      });
+      trim.add(rivet, materials.brass, {
+        position: [sx * (shoeInset + 0.043), shoeY, sz * shoeInset],
+        scale: [0.006, 0.012, 0.012],
+      });
+    }
+  }
+
+  trim.build(group, { castShadow: true, receiveShadow: true });
+}
+
 function buildStudioTable(group, textures) {
   const tableMap = textures.table;
   tableMap.wrapS = THREE.RepeatWrapping;
@@ -281,6 +401,7 @@ export function createCabinet(materials, textures) {
 
   const base = buildWoodenBase(group, materials, textures);
   const glass = buildGlass(group, materials);
+  buildVitrineTrim(group, materials);
   const studio = buildStudioTable(group, textures);
 
   return {
